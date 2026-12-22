@@ -186,6 +186,25 @@ kbd{font:500 11px/1 var(--mono);padding:2px 5px;border-radius:4px;border:1px sol
 .apply{position:absolute;right:4px;top:50%;transform:translateY(-50%);height:28px;padding:0 10px;display:none}
 .field.with-note .apply{display:inline-flex}
 .field.with-note input{padding-right:118px}
+/* Extra: доплата за желание в привате */
+.xrow{display:flex;align-items:center;gap:6px;padding:7px 8px;border-radius:var(--r);border:1px solid color-mix(in srgb,var(--amber) 45%,transparent);
+  background:var(--amber-soft);font-size:12.5px;color:var(--amber)}
+.xrow[hidden]{display:none}
+.xrow b{font-weight:600;display:inline-flex;align-items:center;gap:5px}
+.xrow input{height:28px;min-width:0;border-radius:var(--r-sm);border:1px solid var(--border-2);background:var(--bg);color:var(--text);
+  font:12.5px var(--font);padding:0 8px;outline:none;user-select:text}
+.xrow input:focus{border-color:var(--amber)} .xrow input::placeholder{color:var(--text-3)}
+#xPrice{width:74px;font-variant-numeric:tabular-nums} #xWish{flex:1}
+.xrow button{height:28px;border-radius:var(--r-sm);display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+#xOk{padding:0 10px;color:#17130a;background:var(--amber);font-weight:600} #xOk:hover{filter:brightness(1.08)}
+#xOff{width:26px;color:var(--text-3)} #xOff:hover{color:var(--text)}
+.act.on{border-color:var(--amber);background:var(--amber-soft);color:var(--amber)} .act.on span{color:var(--amber)}
+/* «Контроль игрушек» в настройках */
+.toys .trow{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12.5px;color:var(--text-2)}
+.toys .trow > span:first-child{flex:1}
+.toys select,.toys #tMin{height:30px;border-radius:var(--r-sm);border:1px solid var(--border-2);background:var(--bg);color:var(--text);
+  font:12.5px var(--font);padding:0 8px;outline:none}
+.toys select:focus,.toys #tMin:focus{border-color:var(--text-3)} .toys #tMin{width:56px;text-align:center;user-select:text}
 .actions{display:flex;gap:6px}
 .act{flex:1 1 auto;min-width:0;height:32px;border-radius:var(--r-sm);display:flex;align-items:center;justify-content:center;gap:6px;
   border:1px solid var(--border-2);background:var(--surface);color:var(--text-2);transition:.12s;font-size:12.5px;font-weight:500;
@@ -468,7 +487,8 @@ body.compact .empty{padding:14px 10px;font-size:12px}
 body.compact .empty .eic,body.compact .empty .howto{display:none}
 body.compact .empty b{font-size:13px;margin-bottom:2px}
 body.compact .empty .conly{display:block}
-body.compact .composer{flex-direction:row;align-items:center;gap:6px;padding:6px 8px 7px}
+body.compact .xrow{flex:1 0 100%;padding:5px 6px} body.compact #xWish{width:40px}
+body.compact .composer{flex-wrap:wrap;flex-direction:row;align-items:center;gap:6px;padding:6px 8px 7px}
 body.compact .field{flex:1;min-width:0}
 body.compact .field input{height:30px;padding:0 10px;font-size:12.5px;border-radius:7px}
 body.compact .pricehint{display:none!important}
@@ -572,6 +592,13 @@ body.compact [data-tip].tip-r:hover::after{left:auto;right:0;transform:none}
         <span class="conly">Выдели чат: клик по кружку или <kbd>Alt</kbd> <kbd>Alt</kbd></span></div>
     </main>
     <footer class="composer">
+      <div class="xrow" id="xRow" hidden>
+        <b title="Доплата сверху к цене привата"><svg class="ic sm"><use href="#i-coins"/></svg>Extra</b>
+        <input id="xPrice" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="300">
+        <input id="xWish" maxlength="80" autocomplete="off" spellcheck="false" placeholder="за что — поймёт из чата">
+        <button id="xOk" title="«Приват» и «Продажа» — с этой доплатой (Enter)">Готово</button>
+        <button id="xOff" title="Без Extra" aria-label="Без Extra"><svg class="ic sm"><use href="#i-x"/></svg></button>
+      </div>
       <div class="field">
         <input id="hint" autocomplete="off" spellcheck="false" placeholder="Уточнение к ответу или цена в токенах">
         <span class="pricehint"><svg class="ic coin"><use href="#i-coins"/></svg>Enter — в продажу</span>
@@ -581,6 +608,7 @@ body.compact [data-tip].tip-r:hover::after{left:auto;right:0;transform:none}
         <button class="act primary" id="bRegen" data-tip="Ещё" title="Другие варианты для того же чата (Tab)"><svg class="ic"><use href="#i-refresh-cw"/></svg><span>Ещё</span></button>
         <button class="act" id="bBold" data-tip="Смелее" title="Те же ответы, но короче и смелее"><svg class="ic"><use href="#i-zap"/></svg><span>Смелее</span></button>
         <button class="act" id="bBait" data-tip="Зацепить" title="Он молчит — сообщения, чтобы он ответил (B)"><svg class="ic"><use href="#i-anchor"/></svg><span>Зацепить</span></button>
+        <button class="act" id="bExtra" data-tip="Extra" title="Доплата за его желание в привате: «Приват» и «Продажа» будут с этой суммой (X)"><svg class="ic"><use href="#i-coins"/></svg><span>Extra</span></button>
         <button class="act tip-r" id="bPin" data-tip="Перечитать" title="Перечитать ту же область чата — если он написал ещё"><svg class="ic"><use href="#i-scan-text"/></svg><span>Перечитать</span></button>
         <button class="act tip-r" id="bPhoto" data-tip="Фото" title="Он прислал фото — выдели его, и бот ответит"><svg class="ic"><use href="#i-image"/></svg><span>Фото</span></button>
       </div>
@@ -1245,9 +1273,58 @@ function useBlock(){
   inp.addEventListener("change", save);
   return el;
 }
+// «Контроль игрушек»: какие есть, какую предлагать, если он не назвал, и на сколько минут (цену вписываешь в ответ)
+function toyBlock(){
+  const t = S.toys || {items: [], main: "", minutes: 5}, on = (t.items || []).filter(x => x.on);
+  const el = document.createElement("div"); el.className = "box menu toys"; el.id = "toyBlock";
+  el.innerHTML = '<div class="phd">' + ic("zap", "sm") + '<b>Контроль игрушек</b></div>' +
+    '<div class="hint">Он хочет управлять игрушкой — бот продаёт контроль. Отметь, какие есть. Цену вписываешь сам, как в «Продаже».</div>' +
+    '<div class="chips">' + (t.items || []).map(x => '<button class="mchip ' + (x.on ? "do" : "") + '" data-t="' + esc(x.key) +
+      '" title="Клик: есть / нет"><span class="mi">' + ic("check", "i-do") + ic("plus", "i-off") + '</span>' + esc(x.label) + '</button>').join("") + '</div>' +
+    (on.length ? '<div class="trow"><span>Не назвал какую — предлагать</span><select id="tMain">' + on.map(x => '<option value="' + esc(x.key) + '"' +
+      (x.key === t.main ? " selected" : "") + '>' + esc(x.label) + '</option>').join("") + '</select></div>' +
+    '<div class="trow"><span>На сколько продавать контроль</span><input id="tMin" inputmode="numeric" maxlength="3" autocomplete="off"><span>мин</span></div>'
+      : '<div class="mfootrow"><span class="mempty">Ни одной не отмечено — контроль бот не продаёт</span></div>');
+  el.querySelectorAll(".mchip").forEach(b => b.addEventListener("click", () => {
+    const x = t.items.find(i => i.key === b.dataset.t); send("toys_set", {key: x.key, on: !x.on}); }));
+  const sel = el.querySelector("#tMain"), min = el.querySelector("#tMin");
+  if (sel) sel.addEventListener("change", () => send("toys_set", {main: sel.value}));
+  if (min) { min.value = t.minutes || 5; let last = min.value;
+    const save = () => { const v = parseInt(min.value, 10); if (!(v >= 1 && v <= 120)) { min.value = last; toast("От 1 до 120 минут", "warn"); return; }
+      if (String(v) !== last) { last = String(v); send("toys_set", {minutes: v}); } };
+    min.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); save(); min.blur(); } });
+    min.addEventListener("change", save); }
+  return el;
+}
+function renderToys(){
+  if (!S.toys) return;
+  const old = $("#toyBlock"), nb = toyBlock();
+  if (old && document.activeElement && document.activeElement.id === "tMin" && old.contains(document.activeElement)) return;
+  if (old) old.replaceWith(nb); else $("#mlist").prepend(nb);
+  fixOrder();
+}
+// ---------- Extra ----------
+function renderExtra(m){
+  S.extra = m || {}; const on = !!S.extra.price, b = $("#bExtra");
+  b.classList.toggle("on", on); b.querySelector("span").textContent = on ? "+" + S.extra.price : "Extra";
+  b.dataset.tip = on ? "Extra " + S.extra.price + (S.extra.wish ? " · " + S.extra.wish : "") : "Extra";
+}
+function openExtra(show){
+  const row = $("#xRow"), x = S.extra || {};
+  row.hidden = !show; if (!show) { send("hint_focus", {value: false}); return; }
+  $("#xPrice").value = x.price || x.last || ""; $("#xWish").value = x.wish || "";
+  $("#xOff").title = x.price ? "Убрать Extra" : "Закрыть";
+  $("#xPrice").focus(); $("#xPrice").select();
+}
+function applyExtra(){
+  const v = $("#xPrice").value.trim();
+  if (!/^\+?\s*\d{1,6}([.,]\d{1,2})?\s*(tks?|tokens?|токен\S*|ток|usd|eur|\$|€)?$/i.test(v) || !(parseFloat(v.replace(/^\+/, "").replace(",", ".")) > 0)) {
+    toast("Впиши сумму цифрами, например 300", "warn"); $("#xPrice").focus(); return; }
+  send("extra_set", {price: v, wish: $("#xWish").value.trim()}); $("#xRow").hidden = true; send("hint_focus", {value: false});
+}
 function fixOrder(){
   const list = $("#mlist"); if (!list) return; let prev = null;
-  ["winset", "menuBlock", "nickBlock", "updBlock", "useBlock"].forEach(id => { const e = document.getElementById(id); if (!e) return;
+  ["winset", "menuBlock", "toyBlock", "nickBlock", "updBlock", "useBlock"].forEach(id => { const e = document.getElementById(id); if (!e) return;
     if (prev ? prev.nextElementSibling !== e : list.firstElementChild !== e) { if (prev) prev.after(e); else list.prepend(e); }
     prev = e; });
 }
@@ -1393,12 +1470,13 @@ function renderModels(){
   const scr = [list, list.parentElement, $("#viewModels")].filter(Boolean), tops = scr.map(e => e.scrollTop);
   // блок «Окно» не пересоздаём: иначе ползунок, который сейчас тянут, «отпускался» посреди движения
   const wb = $("#winset");
-  Array.from(list.children).forEach(c => { if (c !== wb && !["menuBlock", "nickBlock", "updBlock", "useBlock"].includes(c.id)) c.remove(); });
+  Array.from(list.children).forEach(c => { if (c !== wb && !["menuBlock", "toyBlock", "nickBlock", "updBlock", "useBlock"].includes(c.id)) c.remove(); });
   if (!wb) list.prepend(winBlock()); else syncWin();
   if (!$("#menuBlock")) renderMenu();
   if (!$("#nickBlock")) renderNicks();
   if (!$("#updBlock")) renderUpd();
   if (!$("#useBlock")) renderUse();
+  if (!$("#toyBlock")) renderToys();
   fixOrder();
   renderCurrent();
   const chosen = new Set(S.current.ids || []);
@@ -1447,6 +1525,8 @@ window.RB = {
         if (!S.hintFocus) document.body.focus(); break;
       case "models": showView("models"); renderModels(); break;
       case "menu": S.menu = m; renderMenu(); if (m.notice) toast(m.notice, "warn"); break;
+      case "toys": S.toys = m; renderToys(); break;
+      case "extra": renderExtra(m); break;
       case "nicks": S.nicks = m; renderNicks(); break;
       case "update": S.upd = m; renderUpd(); renderUpdBar(); break;
       case "usage": S.usage = m; renderUse(); break;
@@ -1484,6 +1564,15 @@ hint.addEventListener("keydown", e => {
 $("#bRegen").onclick = () => send("regen");
 $("#bBold").onclick = () => send("bolder");
 $("#bBait").onclick = () => send("bait");
+$("#bExtra").onclick = () => openExtra($("#xRow").hidden);
+$("#xOk").onclick = applyExtra;
+$("#xOff").onclick = () => { if (S.extra && S.extra.price) { send("extra_clear"); toast("Extra убран — «Ещё» даст обычные ответы", "ok"); } openExtra(false); };
+["#xPrice", "#xWish"].forEach(q => { const i = $(q);
+  i.addEventListener("focus", () => { S.hintFocus = true; send("hint_focus", {value: true}); });
+  i.addEventListener("blur", () => { S.hintFocus = false; send("hint_focus", {value: false}); });
+  i.addEventListener("keydown", e => { e.stopPropagation();
+    if (e.key === "Enter") { e.preventDefault(); i.blur(); applyExtra(); }
+    else if (e.key === "Escape") { e.preventDefault(); i.blur(); openExtra(false); } }); });
 $("#bPin").onclick = () => send("recapture");
 $("#bCast").onclick = openCast;
 $("#bCastBack").onclick = () => showView("main");
@@ -1529,7 +1618,8 @@ document.addEventListener("keydown", e => {
     const i = S.armed >= 0 ? S.armed : 0; const el = document.querySelector('.card[data-i="' + i + '"]');
     if (el && S.variants[i]) { e.preventDefault(); startEdit(el, S.variants[i]); } return; }
   if (e.key === "Enter") { pick(0); return; }
-  if (e.key === "b" || e.key === "B" || e.key === "и" || e.key === "И") { send("bait"); }
+  if (e.key === "b" || e.key === "B" || e.key === "и" || e.key === "И") { send("bait"); return; }
+  if (e.key === "x" || e.key === "X" || e.key === "ч" || e.key === "Ч") { e.preventDefault(); openExtra(true); }
 });
 window.addEventListener("pywebviewready", () => send("ready_js"));
 })();
