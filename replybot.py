@@ -61,7 +61,7 @@ except Exception:
     user32 = None
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-APP_VERSION = "7.0.1"     # номер СБОРКИ для обновлений — только растёт (боты 6.x сравнивают именно его)
+APP_VERSION = "7.0.2"     # номер СБОРКИ для обновлений — только растёт (боты 6.x сравнивают именно его)
 
 
 def display_ver(v):
@@ -78,6 +78,8 @@ def display_ver(v):
 APP_DISPLAY = display_ver(APP_VERSION)   # «1.0.0» — в окне, меню, логах
 # история обновлений (Настройки → «Обновления») — новые сверху, по строчке
 CHANGELOG = [
+    ("1.0.2", "Русский текст на скринах читается; видно сообщение из одних эмодзи; ник без шапки и короткие ники; "
+              "продажа мягче, без «rn»"),
     ("1.0.1", "Цена в твоём сообщении («…for extra 333 tks») больше не считается его чаевыми; клик по «типал» убирает ошибочную отметку"),
     ("1.0.0", "Первая версия 1.0: всё, что ниже, плюс мгновенная реакция окна на мышку и фокус и эта история"),
     ("6.5.5", "Мышка над окном — оно не бледное, без клика; убраны файлы README"),
@@ -635,6 +637,179 @@ def use_local_tessdata():
     return False
 
 
+# ---------------- русский текст на скриншотах ----------------
+# Встроенная модель RapidOCR английская: кириллицу она не читает (выдаёт пробелы или «Buepa» вместо «Вчера»).
+# Tesseract с русским (rus.traineddata) читает её хорошо, но английский — хуже. Поэтому гибрид: английские
+# строки — RapidOCR, а строки, которые он прочитать не смог, — Tesseract rus+eng (только когда такие есть).
+_CYR_STATE = {"ready": None, "said": False, "lock": threading.Lock()}
+
+
+def cyr_ready():
+    """Tesseract с русским есть? (проверяем один раз; после докачки rus — заново)."""
+    if _CYR_STATE["ready"] is not None:
+        return _CYR_STATE["ready"]
+    with _CYR_STATE["lock"]:
+        if _CYR_STATE["ready"] is None:
+            ok = False
+            try:
+                import pytesseract
+                path = find_tesseract()
+                if path:
+                    pytesseract.pytesseract.tesseract_cmd = path
+                    use_local_tessdata()
+                    ok = "rus" in set(pytesseract.get_languages(config=""))
+            except Exception:
+                ok = False
+            _CYR_STATE["ready"] = ok
+    return _CYR_STATE["ready"]
+
+
+def cyr_prepare_async(log=print):
+    """При запуске: Tesseract есть, а русского нет — докачиваем rus.traineddata (~4 МБ) в папку бота."""
+    if str(load_cfg().get("ocr_cyrillic", "auto")).lower() == "off":
+        return
+
+    def work():
+        try:
+            import pytesseract
+        except Exception:
+            log("[ocr] русский текст на скринах: нужен Tesseract — запусти setup_ocr.bat (по желанию)")
+            return
+        path = find_tesseract()
+        if not path:
+            log("[ocr] русский текст на скринах: нужен Tesseract — запусти setup_ocr.bat (по желанию)")
+            return
+        if cyr_ready():
+            log("[ocr] русский текст на скринах читается (Tesseract)")
+            return
+        pytesseract.pytesseract.tesseract_cmd = path
+        use_local_tessdata()
+        try:
+            have = set(pytesseract.get_languages(config=""))
+        except Exception:
+            have = set()
+        need = ["rus"] if os.environ.get("TESSDATA_PREFIX") == TESSDATA_DIR else ["eng", "rus"]
+        log("[ocr] докачиваю русский язык для Tesseract (rus.traineddata)…")
+        if download_tessdata(tuple(need), log=lambda t: None) and use_local_tessdata():
+            _CYR_STATE["ready"] = None
+            log("[ocr] русский текст на скринах теперь читается" if cyr_ready() else
+                f"[ocr] русский не включился (языки Tesseract: {', '.join(sorted(have)) or '—'})")
+        else:
+            log("[ocr] rus.traineddata не скачался — русский текст модель прочитает по снимку")
+    threading.Thread(target=work, daemon=True).start()
+
+
+def _tess_line_groups(words, k):
+    """Слова Tesseract → строки: сначала по высоте (полосы), потом внутри полосы слева направо;
+    большой разрыв по горизонтали (время справа, другая колонка) — новая строка."""
+    bands = []
+    for w in sorted(words, key=lambda w: w["top"]):
+        h = max(w["bottom"] - w["top"], 1)
+        for b in bands:
+            ov = min(b["bottom"], w["bottom"]) - max(b["top"], w["top"])
+            if ov >= 0.5 * min(h, max(b["bottom"] - b["top"], 1)):
+                b["words"].append(w)
+                b["top"], b["bottom"] = min(b["top"], w["top"]), max(b["bottom"], w["bottom"])
+                break
+        else:
+            bands.append({"words": [w], "top": w["top"], "bottom": w["bottom"]})
+    out = []
+    for b in bands:
+        ws = sorted(b["words"], key=lambda w: w["left"])
+        hs = sorted(max(w["bottom"] - w["top"], 1) for w in ws)
+        gap_max = 2.5 * hs[len(hs) // 2]
+        seg = [ws[0]]
+        for w in ws[1:] + [None]:
+            if w is not None and w["left"] - max(x["right"] for x in seg) <= gap_max:
+                seg.append(w)
+                continue
+            out.append({"text": " ".join(x["text"] for x in seg), "left": min(x["left"] for x in seg),
+                        "right": max(x["right"] for x in seg), "top": min(x["top"] for x in seg),
+                        "bottom": max(x["bottom"] for x in seg), "score": sum(x["conf"] for x in seg) / len(seg) / 100,
+                        "ncyr": sum(1 for x in seg if _CYR.search(x["text"]))})
+            seg = [w] if w is not None else []
+    return out
+
+
+# английские слова: строка RapidOCR с ними — настоящая английская, Tesseract её не трогает
+_EN_WORDS = set("""i u you me my your ur the a an and or to of in on at it is im i'm are was be do dont don't can
+what how why who when where so but if for with this that just like love baby babe hi hey hello yes no ok not
+want wanna go come see show more please pls thanks thank good nice sexy hot cute today tonight now time""".split())
+
+
+def _rapid_line_ok(l):
+    """Строка RapidOCR прочитана нормально (а не « , » / «  300» вместо русского текста)?"""
+    t = str(l.get("text", ""))
+    bw, bh = l["right"] - l["left"], max(l["bottom"] - l["top"], 1)
+    return len(re.findall(r"[^\W_]", t)) >= 0.3 * bw / (0.55 * bh) and l.get("score", 1) >= 0.6
+
+
+def cyr_fix(img, lines):
+    """Строки с кириллицей (Tesseract rus+eng) — вместо нечитаемых строк RapidOCR. Английские — как были."""
+    import pytesseract
+    from PIL import Image
+    im = Image.frombytes("RGB", img.size, img.rgb)
+    k = 3 if im.width * 3 <= 2600 else 2
+    big = im.convert("L").resize((im.width * k, im.height * k), Image.LANCZOS)
+    t0 = time.perf_counter()
+    d = pytesseract.image_to_data(big, lang="rus+eng", config="--oem 1 --psm 11",
+                                  output_type=pytesseract.Output.DICT, timeout=10)
+    words = []
+    for i, t in enumerate(d["text"]):
+        t = str(t).strip()
+        try:
+            conf = float(d["conf"][i])
+        except (TypeError, ValueError):
+            conf = -1
+        if not t or conf < 40 or not re.search(r"[^\W_]", t):
+            continue
+        words.append({"text": t, "conf": conf, "left": d["left"][i] / k, "top": d["top"][i] / k,
+                      "right": (d["left"][i] + d["width"][i]) / k, "bottom": (d["top"][i] + d["height"][i]) / k})
+    px = im.load()
+
+    def side_color(x, y0, y1, side):
+        pts = []
+        for dx in (3, 5, 7):
+            xx = int(x + side * dx)
+            if 0 <= xx < im.width:
+                for fy in (0.3, 0.5, 0.7):
+                    yy = int(y0 + (y1 - y0) * fy)
+                    if 0 <= yy < im.height:
+                        pts.append(px[xx, yy])
+        return tuple(sorted(c[j] for c in pts)[len(pts) // 2] for j in range(3)) if pts else None
+    out, added = list(lines), 0
+    rh = sorted(l["bottom"] - l["top"] for l in lines if _rapid_line_ok(l))
+    line_h = rh[len(rh) // 2] if rh else None
+    for tl in _tess_line_groups(words, k):
+        letters = re.findall(r"[^\W\d_]", tl["text"])
+        cyr = len(_CYR.findall(tl["text"]))
+        if cyr < 3 or cyr < 0.5 * len(letters) or tl["score"] < 0.55:
+            continue                                   # английская строка — оставляем RapidOCR
+        # высота как у обычной строки (Tesseract даёт рамку по самим буквам — строки пузыря не склеивались)
+        H = max(line_h or 0, (tl["bottom"] - tl["top"]) * 1.6)
+        cy = (tl["top"] + tl["bottom"]) / 2
+        tl = dict(tl, top=cy - H / 2, bottom=cy + H / 2)
+        h = H
+        same = [l for l in out if min(l["bottom"], tl["bottom"]) - max(l["top"], tl["top"]) > 0.5 * min(h, l["bottom"] - l["top"])
+                and min(l["right"], tl["right"]) - max(l["left"], tl["left"]) > 0]
+        good = [l for l in same if _rapid_line_ok(l)]
+        if good:
+            # RapidOCR прочитал нормально («Today», английская фраза) — не меняем на «Тодау»;
+            # меняем, только если Tesseract уверенно видит русскую фразу, а у RapidOCR нет английских слов
+            en = any(w.lower().strip(".,!?;:'\"()") in _EN_WORDS for l in good for w in l["text"].split())
+            if en or tl["score"] < 0.85 or cyr < 6 or tl.get("ncyr", 0) < 2:
+                continue
+        bg = next((l.get("bg") for l in same if l.get("bg")), None) or side_color(tl["left"], tl["top"], tl["bottom"], -1)
+        bg2 = next((l.get("bg2") for l in same if l.get("bg2")), None) or side_color(tl["right"], tl["top"], tl["bottom"], +1)
+        out = [l for l in out if l not in same]
+        out.append(dict(tl, bg=bg, bg2=bg2))
+        added += 1
+    if added:
+        print(f"[ocr] русских строк: {added} (Tesseract, {int((time.perf_counter() - t0) * 1000)} мс)")
+    out.sort(key=lambda l: (l["top"], l["left"]))
+    return _merge_row_pieces(out)
+
+
 class RapidEngine:
     """RapidOCR (onnxruntime) — OCR, который ставится обычным pip, без Tesseract,
     winget и прав администратора. Модели уже лежат внутри пакета. Английский
@@ -706,8 +881,15 @@ class RapidEngine:
             if not pts:
                 return None
             return tuple(sorted(c[k] for c in pts)[len(pts) // 2] for k in range(3))
+        blank = 0
         for box, txt, sc in zip(seq("boxes"), seq("txts"), seq("scores")):
             t = str(txt).strip()
+            bw = max(p[0] for p in box) - min(p[0] for p in box)
+            bh = max(max(p[1] for p in box) - min(p[1] for p in box), 1)
+            # строка текста есть (широкая рамка), а букв почти нет: английская модель так «читает» кириллицу
+            # (« , », «  300» вместо «приветик, сможешь пожалуйста за 300»)
+            if bw >= 40 and len(re.findall(r"[^\W_]", t)) < 0.3 * bw / (0.55 * bh):
+                blank += 1
             if len(t) <= 1 or float(sc) < 0.5:
                 continue  # буква с аватарки, иконки, шум
             xs = [p[0] - pad for p in box]
@@ -716,6 +898,7 @@ class RapidEngine:
                         "score": float(sc), "bg": bubble_color(min(xs), min(ys), max(ys)),
                         "bg2": bubble_color(max(xs), min(ys), max(ys), +1)})
         out.sort(key=lambda l: (l["top"], l["left"]))
+        self.last_blank = blank
         return _merge_row_pieces(out), ow, oh
 
 
@@ -889,7 +1072,23 @@ class Ocr:
             except Exception as e:
                 print(f"[ocr] RapidOCR: ошибка распознавания: {type(e).__name__}: {e}")
                 return empty
-            return _finish_ocr(lines, width, cfg, height)
+            mode = str(cfg.get("ocr_cyrillic", "auto")).lower()
+            if mode != "off" and (getattr(rapid, "last_blank", 0) or mode == "always") and cyr_ready():
+                try:
+                    lines = cyr_fix(img, lines)
+                except Exception as e:
+                    print(f"[ocr] русские строки не дочитались: {type(e).__name__}: {e}")
+            memory.page_bg = _page_bg(img)
+            res = _finish_ocr(lines, width, cfg, height)
+            try:
+                who = _emoji_tail(img, lines, res.get("_kept") or [], res.get("_cut"), width, height)
+            except Exception as e:
+                who = None
+                print(f"[ocr] эмодзи внизу: {type(e).__name__}: {e}")
+            if who and res["transcript"]:
+                res["transcript"] += f"\n{who}: (эмодзи)"
+                print(f"[ocr] внизу сообщение без текста (эмодзи/стикер) — {'твоё' if who == 'ME' else 'его'}")
+            return res
         import pytesseract
         path = find_tesseract()
         if path:
@@ -938,7 +1137,9 @@ _UI_LINE = re.compile(
     r"^(?:(?:chat|messages|users(?:\s*\(\d+\))?)\s*)+$|send a message|\b\w{0,2}ype\s+(?:your|a)\s+messag|write a message|"
     r"private message|приватное сообщение|введите текст|напишите сообщение|^media$|^медиа$|"
     r"^\d+\s*(?:фото|photos?|φ\S*)$|is typing|печатает|scroll\s+to\s+\w{0,2}ottom|^\W*new messages?\W*$|"
-    r"^(?:сегодня|вчера|today|yesterday)$|"
+    r"^(?:сегодня|вчера|today|yesterday)$|автоперевод|auto[- ]?translat|show original|показать оригинал|"
+    r"^(?:отправлено|доставлено|прочитано|просмотрено|sent|delivered|seen|read)\s*[:·•]?\s*"
+    r"(?:\d+\s*[^\W\d_]{0,6}\.?|just now|только что|\d{1,2}[:.]\d{2})?\s*(?:назад|ago)?$|"
     r"^\d+\s*(?:минут[уы]?|час(?:а|ов)?|дн(?:я|ей)|день|недел[юиь]|месяц(?:а|ев)?|"
     r"mins?|minutes?|hours?|days?|weeks?)\s*(?:назад|ago)$|"
     r"^\d{1,2}\s+" + _MONTHS + r"(?:\s+\d{4})?(?:\s*г\.?)?$|^" + _MONTHS + r"\s+\d{1,2}(?:,?\s+\d{4})?$|"
@@ -1031,6 +1232,7 @@ def _finish_ocr(lines, width, cfg, height=None):
     seps = [l["top"] for l in lines if l["top"] < 0.6 * H and
             re.fullmatch(r"\s*(?:сегодня|вчера|today|yesterday)\s*", _clean_line_text(clean_ocr_text(l["text"])), re.I)]
     sep = min(seps) if seps else None
+    first_top = min((l["top"] for l in lines), default=0)
     for l in lines:
         raw = l["text"]
         if cut is not None and l["top"] >= cut - 2:
@@ -1050,7 +1252,8 @@ def _finish_ocr(lines, width, cfg, height=None):
             toks = [w for w in words if not _ICON_TOKEN.match(w) and not _TIME_TOKEN.fullmatch(w)]
             junk = [w for w in toks if not re.fullmatch(r"[A-Za-z0-9_.'’!?,\-]+", w) or len(w) <= 2]
             names = [w for w in toks if _USERNAME.match(w) and w.lower() not in _CHAT_WORDS
-                     and not w.isupper() and (re.search(r"[\d_]", w) or len(w) >= 6)]
+                     and not w.isupper() and (re.search(r"[\d_]", w) or len(w) >= 6
+                                              or (l["top"] <= first_top + 2 and _short_name(w)))]
             if names and len(toks) <= 4 and (len(toks) == 1 or junk or len(words) > len(toks)
                                               or re.search(r"[\d_]", names[0])):
                 member = member or max(names, key=len)
@@ -1078,8 +1281,113 @@ def _finish_ocr(lines, width, cfg, height=None):
         kept.append(l)
     plain = "\n".join(l["text"] for l in kept)
     transcript, two_sides = label_speakers(kept, width, cfg)
-    return {"plain": plain, "transcript": transcript, "member": member,
+    return {"plain": plain, "transcript": transcript, "member": member, "_kept": kept, "_cut": cut,
             "letters": len(re.findall(r"[^\W\d_]", plain)), "two_sides": two_sides}
+
+
+def _page_bg(img):
+    """Фон чата — самый частый цвет снимка (грубо, по каждому 4-му пикселю)."""
+    try:
+        import numpy as np
+        a = np.frombuffer(bytes(img.rgb), dtype=np.uint8).reshape(img.size[1], img.size[0], 3)
+        q = (a[::4, ::4] // 8).reshape(-1, 3)
+        vals, cnt = np.unique(q, axis=0, return_counts=True)
+        return tuple(int(x) * 8 + 4 for x in vals[cnt.argmax()])
+    except Exception:
+        return None
+
+
+_SHORT_STOP = {"love", "baby", "babe", "sexy", "nice", "cute", "wow", "hello", "sure", "what", "when", "where",
+               "who", "how", "why", "good", "great", "yeah", "yep", "nope", "maybe", "hmm", "haha", "lmao", "damn",
+               "fuck", "shit", "back", "chat", "home", "menu", "send", "close", "media", "photo", "video", "online",
+               "today", "now", "new", "all", "info", "help", "more", "tips", "tip", "token", "gold", "free"}
+
+
+def _short_name(w):
+    """Короткое имя в шапке лички (Fansly: «Mike», «Alex»): с заглавной, 3–5 букв, не обычное слово."""
+    lw = w.lower()
+    return bool(re.fullmatch(r"[A-Z][a-z]{2,4}", w)) and lw not in _CHAT_WORDS and lw not in _SHORT_STOP \
+        and lw not in _EN_WORDS and lw not in _NICK_STOP
+
+
+def _emoji_tail(img, lines, kept, cut, W, H):
+    """Последнее сообщение — одни эмодзи («🐰💗💗»): OCR его не видит, и бот думал, что последним писал он.
+    Ищем ниже последней строки текста пузырь без текста: плотное цветное пятно у правого (твоё) или левого
+    (его) края, цветом как пузыри этой стороны. Не уверены — ничего не добавляем. → "ME" / "HIM" / None"""
+    msgs = [l for l in kept if l.get("who") in ("ME", "HIM")]
+    if not msgs:
+        return None
+    import numpy as np
+    from PIL import Image
+    hs = sorted(l["bottom"] - l["top"] for l in kept)
+    lh = max(hs[len(hs) // 2], 8)
+    y0 = int(max(l["bottom"] for l in kept) + 0.6 * lh)
+    y1 = int((cut if cut else H) - 3)
+    if y1 - y0 < 16:
+        return None
+    a = np.asarray(Image.frombytes("RGB", img.size, img.rgb), dtype=np.int16)
+    bg = np.array(getattr(memory, "page_bg", None) or _page_bg(img), dtype=np.int16)   # фон чата
+    reg = a[y0:y1]
+    diff = np.abs(reg - bg).sum(axis=2) > 45
+    for l in lines:                                        # любой текст (время, значки, подписи) — не пузырь
+        t0, t1 = int(l["top"]) - 4 - y0, int(l["bottom"]) + 4 - y0
+        if t1 > 0 and t0 < diff.shape[0]:
+            diff[max(t0, 0):max(t1, 0), max(int(l["left"]) - 4, 0):int(l["right"]) + 4] = False
+    rows = diff.sum(axis=1)
+    runs, start = [], None
+    for i, v in enumerate(list(rows) + [0]):
+        if v >= 20 and start is None:
+            start = i
+        elif v < 20 and start is not None:
+            runs.append((start, i))
+            start = None
+    for r0, r1 in reversed(runs):                          # самое нижнее пятно — последнее сообщение
+        h = r1 - r0
+        if not 16 <= h <= 6 * lh:
+            continue
+        cols = np.where(diff[r0:r1].sum(axis=0) >= 0.4 * h)[0]
+        if not len(cols):
+            continue
+        # самый широкий сплошной кусок (полоса прокрутки у края, значки рядом — отдельно)
+        groups, g = [], [int(cols[0])]
+        for c in cols[1:]:
+            if c - g[-1] <= 2:
+                g.append(int(c))
+            else:
+                groups.append(g)
+                g = [int(c)]
+        groups.append(g)
+        best = max(groups, key=len)
+        left, right = best[0], best[-1]
+        w = right - left
+        if not 30 <= w <= 0.8 * W or diff[r0:r1, left:right + 1].mean() < 0.55:
+            continue
+        if left > 0.45 * W and right > 0.75 * W:
+            side = "ME"
+        elif left < 0.25 * W and right < 0.6 * W:
+            side = "HIM"
+        else:
+            continue
+        blob = reg[r0:r1, left:right + 1][diff[r0:r1, left:right + 1]]
+        col = tuple(int(x) for x in np.median(blob, axis=0))
+        # внутри пузыря должны быть цветные эмодзи; серые точки «печатает…» — не сообщение
+        box = reg[r0:r1, left:right + 1]
+        colorful = (np.abs(box - np.array(col)).sum(axis=2) > 80) & ((box.max(axis=2) - box.min(axis=2)) > 60)
+        if colorful.mean() < 0.015:
+            continue
+
+        def near(c, ref, lim=60):
+            return ref is not None and sum(abs(c[k] - ref[k]) for k in range(3)) < lim
+        same = [l.get("bg") for l in msgs if l["who"] == side and l.get("bg")]
+        other = [l.get("bg") for l in msgs if l["who"] != side and l.get("bg")]
+        if same:
+            ok = any(near(col, c) for c in same)
+        elif side == "ME":
+            ok = memory.bubble_says_mine(col) or (bool(other) and not any(near(col, c) for c in other))
+        else:
+            ok = False                                     # его пузырей с текстом нет — не гадаем
+        return side if ok else None
+    return None
 
 
 def _ocr_lines(pytesseract, im, lang, tcfg):
@@ -1999,6 +2307,7 @@ def _learn_bubbles(self, lines):
             got[who] = tuple(sorted(x[k] for x in cols)[len(cols) // 2] for k in range(3))
     # учим только по уверенному снимку: обе стороны есть и цвета пузырей реально разные
     if len(got) == 2 and _cdist(got["ME"], got["HIM"]) >= 30:
+        got["page"] = getattr(self, "page_bg", None)     # фон сайта: цвета пузырей — только для этого сайта
         self.bubbles = got
 
 
@@ -2006,12 +2315,16 @@ def _bubble_says_mine(self, c):
     me, him = self.bubbles.get("ME"), self.bubbles.get("HIM")
     if not (c and me and him) or _cdist(me, him) < 30:
         return False   # цвета не выучены или у сайта пузыри одного цвета
+    page, cur = self.bubbles.get("page"), getattr(self, "page_bg", None)
+    inside = cur and (_cdist(cur, me) < 30 or _cdist(cur, him) < 30)   # выделен кусок внутри пузыря
+    if page and cur and not inside and _cdist(page, cur) > 30:
+        return False   # другой сайт (другой фон): его пузыри могли быть цвета твоих с прошлого сайта
     dm, dh = _cdist(c, me), _cdist(c, him)
     return dm < 28 and dm < 0.5 * dh
 
 
 NICKS_PATH = os.path.join(BASE, "my_nicks.json")   # твои ники на сайтах (бот узнаёт сам)
-DEFAULT_MY_NICKS = ["RabbitsHole"]          # твой ник на Fansly; другие бот узнаёт сам (Настройки → «Ники»)
+DEFAULT_MY_NICKS = []        # твои ники — Настройки → «Ники» (бот и сам узнаёт их на сайтах)
 DEFAULT_IGNORE_NICKS = ["ZerGo0_Bot"]       # бот чата Fansly: его сообщения не читаем и мембером не считаем
 _BOT_NICK = re.compile(r"^(?:\w*_bot\d*|bot_\w+|nightbot|moobot|streamelements|streamlabs|fossabot|wizebot)$", re.I)
 
@@ -2180,15 +2493,18 @@ DEFAULT_ROLES = [
               "right now). It must read as a no, not as agreeing. If he just tipped, thank him first and "
               "keep the no light (never 'not for free' to a man who just paid)."},
     {"key": "sell", "label": "Продажа",
-     "instr": "SELL THE ACTION: sell the exact thing from this chat for a tip, right here on cam — what he asks "
-              "for or is into right now (he asks me to spread my ass → I spread it for him for {price}). If that "
-              "is not on my menu — the closest thing I DO. Nothing in the chat to sell → a small hot action that "
-              "fits the moment (a slow turn, a little dance, my lush buzzing). NOT a private show (that is the "
-              "next reply). START with the action itself, make it tempting in a few words, write {price} exactly "
-              "where the price goes (no numbers, no currency, no 'tokens'), end with a short call to action for "
-              "RIGHT NOW (I'm already live on cam): 'tip and i do it', 'and i start rn', 'its yours rn' — never "
-              "'i go live' or 'turn on my cam'. Examples: 'spreading my ass slow right for ur eyes, {price} and "
-              "i do it rn', 'my glass toy deep in my ass just for u, {price} and i start'."},
+     "instr": "SOFT SELL: offer the exact thing from this chat as a little paid treat for him, here on my cam — "
+              "what he asks for or is into (he asks me to spread my ass → I'd spread it slow just for him for "
+              "{price}). If that is not on my menu — the closest thing I DO. Nothing in the chat to sell → a small "
+              "hot thing that fits the moment (a slow turn, a little dance, my lush buzzing for him). NOT a private "
+              "show (that is the next reply). Sound like a flirty girl teasing, NOT an ad or a sales pitch: paint "
+              "the picture in a few words, write {price} exactly where the price goes (no numbers, no currency, no "
+              "'tokens'), and end softly and differently each time — 'if u want it', 'want to see?', 'only if u "
+              "want ;)', 'just say the word', 'its all yours' — or just stop after the price. NO pressure: never "
+              "'rn', 'right now', 'now', 'hurry', 'quick', 'dont miss', never demand a tip, never 'tip and i do "
+              "it' in every message. I'm already live on cam — never 'i go live' or 'turn on my cam'. Examples: "
+              "'mmm spreading it slow just for ur eyes, {price} if u want it', 'my glass toy sliding in deep while "
+              "u watch… {price} and its all yours ;)'."},
     {"key": "private", "label": "Приват",
      "instr": "PRIVATE: invite him to a private show with me, tied to what we are talking about (what we'll do "
               "there that I can't do in this chat), warm and tempting, with a call to go now: 'come to private', "
@@ -2232,6 +2548,22 @@ def ensure_price_slot(v):
     if sep and PRICE_SLOT not in ru:
         ru = ru.rstrip(" ,") + " (" + PRICE_SLOT + ")"
     return en + (sep + ru if sep else "")
+
+
+_PUSHY_END = re.compile(r"[\s,]*(?:\b(?:rn|right now|asap|now)\b|(?<=\s)(?:hurry|quick)\b)\s*[!.]*\s*(?=$|\s*/\s)",
+                        re.I)
+
+
+def soften_sell(v):
+    """Продажа/оффер без «rn» в конце: «…{price} and i do it rn» → «…{price} and i do it».
+    Русский перевод после « / » — тоже без «прямо сейчас» в конце."""
+    en, sep, ru = str(v).partition(" / ")
+    en2 = _PUSHY_END.sub("", en).rstrip(" ,")
+    if not en2 or len(en2) < 8:
+        return v
+    if sep:
+        ru = re.sub(r"[\s,]*(?:прямо\s+сейчас|сейчас\s+же|сейчас|срочно)\s*[!.]*\s*$", "", ru, flags=re.I).rstrip(" ,")
+    return en2 + (sep + ru if sep else "")
 
 
 def strip_price(v):
@@ -2320,9 +2652,10 @@ DEFAULT_BAIT_ROLES = [
      "instr": "PERSONAL: make him feel noticed: call back to something specific HE said earlier, "
               "or to his name, with a curious or flirty twist."},
     {"key": "offer", "label": "Оффер",
-     "instr": "OFFER: a tempting reason to reply right now: something hot I'm about to do for his tip "
-              "(put {price} where the price goes), my lovense waiting for his tip, or a private just for him "
-              "(a private has NO price — it is per minute on the site)."},
+     "instr": "OFFER: a soft, tempting reason to reply: something hot I'd love to do for him for a tip "
+              "(put {price} where the price goes), my lovense waiting for him, or a private just for him "
+              "(a private has NO price — it is per minute on the site). Playful, never pushy: no 'rn', 'right "
+              "now', 'hurry'."},
 ]
 
 
@@ -3416,7 +3749,9 @@ def get_variants(chat_text, img_b64, hint="", force=False, on_partial=None, phot
         if r.get("key") == "private" and i < len(variants) and PRICE_SLOT in variants[i]:
             variants[i] = strip_price(variants[i])     # модель всё же вписала цену в приват — убираем
         elif r.get("key") == "sell" and i < len(variants) and PRICE_SLOT not in variants[i]:
-            variants[i] = ensure_price_slot(variants[i])   # «…tip and i start rn» без цены
+            variants[i] = ensure_price_slot(variants[i])   # «…tip and i start» без цены
+        if r.get("key") in ("sell", "offer") and i < len(variants):
+            variants[i] = soften_sell(variants[i])         # без «…rn» / «right now» в конце
     variants.meta["violations"] = [rules_guard(v, cfg) for v in variants]
     variants.meta["mode"] = mode
     variants.meta["unanswered"] = state["unanswered"]
@@ -3659,6 +3994,28 @@ def member_set_note(nick, note):
         _members_save(d)
         print(f"[мемберы] заметка о {r['nick']}: {r['note'] or '— (убрана)'}")
         return dict(r)
+
+
+def _his_lines(text):
+    out = set()
+    for w, t in parse_transcript(text or ""):
+        t = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", "", t.lower())).strip()
+        if w == "HIM" and len(t) >= 6:
+            out.add(t)
+    return out
+
+
+def chat_memory(text, nick):
+    """Что запомнить о переписке, где ник был виден: сам ник и его сообщения."""
+    return {"nick": nick, "lines": _his_lines(text), "t": time.time()}
+
+
+def same_chat_nick(text, mem, max_age=20 * 60):
+    """Выделила только сообщения, без шапки лички: если на снимке есть его сообщение из прошлого выделения
+    (где ник был виден) — это та же переписка, ник тот же. Нет общих сообщений — не гадаем."""
+    if not mem or not mem.get("nick") or time.time() - mem.get("t", 0) > max_age:
+        return ""
+    return mem["nick"] if _his_lines(text) & set(mem.get("lines") or ()) else ""
 
 
 def member_clear_tip(nick):
@@ -5094,6 +5451,7 @@ class App:
         self.root.after(50, self.poll)
         self.root.after(3000, self.auto_watch)
         self.root.after(9000, self.update_startup)
+        self.root.after(6000, cyr_prepare_async)
 
     # --- плавающий шар ---
     def make_bubble(self):
@@ -5749,7 +6107,7 @@ class App:
 
         png = self.png
         photo = self.photo_mode
-        member_hint = "" if photo else (getattr(self, "_ocr_member", "") or "")
+        member_hint = "" if photo else (getattr(self, "_ocr_member", "") or same_chat_nick(text, getattr(self, "_chat_mem", None)))
         tags = list(getattr(self, "_photo_tags", []) or []) if photo else []
         self._confirm = None
         self.set_body([("⏳ пишу по твоей подсказке…" if tags else "⏳ смотрю фото…" if photo else
@@ -5761,6 +6119,9 @@ class App:
                 vs, dt = get_variants(text, png, hint, force=force, photo=photo, mode=mode, photo_tags=tags,
                                       on_partial=lambda v: events.put(("progress", rid, v)), gen=gen,
                                       member_hint=member_hint)
+                nick = (getattr(vs, "meta", None) or {}).get("member") or ""
+                if nick and not photo:
+                    self._chat_mem = chat_memory(text, nick)     # ник этой переписки — для следующего выделения
                 events.put(("result", rid, (vs, dt)))
             except Cancelled:
                 print("[llm] прошлый запрос отменён — есть новый")
@@ -7554,7 +7915,7 @@ def setup_ocr():
     path = find_tesseract()
     print(f"[{'ok ' if path else '-- '}] Tesseract: {path or 'нет (не страшно, работает RapidOCR)'}")
     if path:
-        download_tessdata()
+        download_tessdata(("eng", "rus"))          # rus — чтобы бот читал русский текст на скринах
     ocr.reset()
     ocr._tess = None
     if ocr.available():
