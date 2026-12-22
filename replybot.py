@@ -65,7 +65,7 @@ except Exception:
     user32 = None
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-APP_VERSION = "7.0.9"     # номер СБОРКИ для обновлений — только растёт (боты 6.x сравнивают именно его)
+APP_VERSION = "7.0.10"     # номер СБОРКИ для обновлений — только растёт (боты 6.x сравнивают именно его)
 
 
 def display_ver(v):
@@ -82,6 +82,7 @@ def display_ver(v):
 APP_DISPLAY = display_ver(APP_VERSION)   # «1.0.0» — в окне, меню, логах
 # история обновлений (Настройки → «Обновления») — новые сверху, по строчке
 CHANGELOG = [
+    ("1.0.10", "Extra — только в «Привате»; «Продажа» всегда здесь, на камеру, со своей ценой"),
     ("1.0.9", "Помнит переписку с каждым мембером навсегда (если виден ник), кнопка «Забыть» в карточке"),
     ("1.0.8", "Мелкие скрины: больше не думает, что он молчит; помнит переписку и свой подход к каждому (куколд, романтик, "
               "ножки…); умнее понимает уточнения"),
@@ -3397,7 +3398,7 @@ def extra_wish(extra, his_texts, cfg, toy=None):
 
 
 def extra_fix(v, extra):
-    """«Приват» и «Продажа» при Extra: сумма ровно та, что задана, рядом «extra», и понятно, что это в привате."""
+    """«Приват» при Extra: сумма ровно та, что задана, рядом «extra», и понятно, что это в привате."""
     price = extra["price"]
     num = re.match(r"[\d.,]+", price).group(0)
 
@@ -3420,6 +3421,8 @@ def extra_fix(v, extra):
                 t = t[:j] + (" сверху" if rus else " extra") + t[j:]
             if not priv:
                 t = t.rstrip(" ,.") + tail
+        if rus:
+            t = re.sub(r"(?<=\d)(\s*(?:tk|\$|€)?)\s*\bextra\b", r"\1 сверху", t, flags=re.I)
         return re.sub(r"\s{2,}", " ", t).strip()
 
     en, sep, ru = str(v).partition(" / ")
@@ -3428,14 +3431,29 @@ def extra_fix(v, extra):
     return one(en, bool(_CYR.search(en)) and len(_CYR.findall(en)) > len(_LAT.findall(en))) + (sep + one(ru, True) if sep else "")
 
 
+_IN_PRIVATE = re.compile(r"[,\s]*(?:\b(?:but|and|но|и)\s+)?(?:\b(?:only|just|только)\s+)?\b(?:in(?:\s+(?:a|my))?\s+(?:private|pvt)(?:\s+show)?|"
+                         r"в\s+приват(?:е|ном шоу)?)\b", re.I)
+_EXTRA_SUM = re.compile(r"[,\s]*(?:\bfor\s+|\bза\s+)?\+?\b\d+\s*(?:tks?|tokens?|токен\w*|\$|€)?\s*(?:extra|сверху|доплат\w*)\b", re.I)
+
+
+def sale_here(v):
+    """«Продажа» — здесь, на камеру, за {price}. «…только в привате, 200 extra» — это уже роль «Приват»: лишнее убираем."""
+    if not (_IN_PRIVATE.search(str(v)) or _EXTRA_SUM.search(str(v))):
+        return v
+    out = [re.sub(r"\s{2,}", " ", _EXTRA_SUM.sub("", _IN_PRIVATE.sub("", t))).strip(" ,") for t in str(v).split(" / ", 1)]
+    return " / ".join(out) if len(out[0]) >= 8 else v
+
+
 def sale_fix(variants, roles, toy=None, extra=None, ru_chat=False):
     """Продажа контроля и Extra — одинаково и для кусочков ответа, и для готового."""
     for i, r in enumerate(roles):
         if i >= len(variants):
             break
         k = r.get("key")
-        if extra and k in ("sell", "private"):
+        if extra and k == "private":
             variants[i] = extra_fix(variants[i], extra)
+        elif k == "sell" and not toy:
+            variants[i] = sale_here(variants[i])
         elif toy and k in ("sell", "offer"):
             variants[i] = toy_sell(variants[i], toy, ru_chat)
     return variants
@@ -3446,26 +3464,22 @@ def sale_roles(roles, toy=None, extra=None, wish="", ru=False):
     out = []
     for r in roles:
         k, r = r.get("key"), dict(r)
-        if k == "sell" and not (extra or toy):
+        if k == "sell" and not toy:
             r["instr"] += f" This time the ONLY ending is like «{random.choice(_SELL_ENDS)[ru]}», without 'if u want it' before it."
         elif k == "private" and not extra:
             r["instr"] += f" This time start it like «{random.choice(_PRIV_STARTS)[ru]}…»."
-        if extra and k in ("sell", "private"):
+        if extra and k == "private":           # Extra — только про приват; «Продажа» остаётся продажей здесь, на камеру
             p = extra["price"]
             what = (f"what he wants is: {wish}" if wish else
                     "find in the chat the exact thing he wants from me (his newest wish) and name it")
+            word = "сверху" if ru else "extra"
             r["instr"] = (
-                ("PRIVATE + EXTRA: invite him to a private show where I do exactly that for him" if k == "private" else
-                 "SELL + EXTRA: sell the same thing from another angle — paint the picture of it in a few words, in private, "
-                 "different wording than the private reply") +
-                f"; {what}. It costs {p} EXTRA on top of the usual private price (the site's per-minute price is too low "
-                f"for it). The reply must name the thing itself, say it happens in private, and contain '{p} extra' — no "
-                "other number and no {price}. " +
+                f"PRIVATE + EXTRA: invite him to a private show where I do exactly that for him; {what}. It costs {p} EXTRA on top of "
+                "the usual private price (the site's per-minute price is too low for it). The reply must name the thing itself, say it "
+                f"happens in private, and contain '{p} {word}' — no other number and no {{price}}. " +
                 ("" if wish else f"If the chat really doesn't show what he wants — ask what he'd love me to do in private "
-                                 f"and say special wishes are {p} extra. ") +
-                "Soft and flirty, no pressure, never 'rn' or 'now'. Shape: " +
-                (f"'come to private, ill do <that> just for u, {p} extra ;)'" if k == "private" else
-                 f"'<that>, slow and only for ur eyes in private… {p} extra if u want it'") + ".")
+                                 f"and say special wishes are {p} {word}. ") +
+                f"Soft and flirty, no pressure, never 'rn' or 'now'. Shape: 'come to private, ill do <that> just for u, {p} {word} ;)'.")
         elif toy and k in ("sell", "offer"):
             n, m = toy["name"], toy["minutes"]
             r["instr"] = (
@@ -3623,6 +3637,8 @@ def reply_problems(variants, roles, ctx):
             bad[i] = "he just tipped: it is rude about his tip or says no to what he already paid for"
         elif ctx.get("tip") and ctx["tip"]["paid"] and k in ("sell", "offer") and _same_item(ctx["tip"]["paid"], en):
             bad[i] = f"he ALREADY paid for «{ctx['tip']['paid']}»; sell a different next thing for {PRICE_SLOT}"
+        elif k == "sell" and re.search(r"\bprivate\b|\bpvt\b|приват", v, re.I):
+            bad[i] = f"it sells private; this reply is a separate sale of something he sees right here on my cam, for {PRICE_SLOT}"
         elif k in ("sell", "offer") and ctx.get("heat", 9) <= 1 and PRICE_SLOT in v and _SELL_TALK.search(v):
             bad[i] = f"it sells an answer or plain talk (my name, a hint, a word); offer a small treat to look at for {PRICE_SLOT} instead"
         elif ctx.get("toy") and k == "agree" and _CTRL_RE.search(en) and not re.search(r"\btip|\bpay|\bpaid|\bprivate|\bprice|\bsend\b", en, re.I):
@@ -3815,8 +3831,8 @@ def build_prompt(cfg, chat_text, hint, n, lang, history="", photo=None, recent=N
             "stays. NEVER: a lower price, a discount, 'cheap', 'no extra', 'that's enough', 'keep it short', 'leave whenever', doing "
             "it for less. Don't shame him, don't beg, don't lecture. yes = sweet and understanding, happy he's here, it can wait till "
             "he's ready; question = a light human question (not his budget again if I already asked); decline = the price stays, said "
-            "kindly." + ("" if extra else " sell = some OTHER small treat that a little tip covers, for {price}; private = a tempting "
-                         "picture of what waits there when he's ready, no talk about the price."))
+            "kindly. sell = some OTHER small treat that a little tip covers, for {price}." + (
+                "" if extra else " private = a tempting picture of what waits there when he's ready, no talk about the price."))
     note, _, style = str(hint or "").partition("style:")
     note, style = note.strip(), style.strip()
     if note and prev:
@@ -3902,8 +3918,9 @@ def build_prompt(cfg, chat_text, hint, n, lang, history="", photo=None, recent=N
            if any(r.get("key") == "decline" for r in roles) else "") +
         "Every reply: fits THIS moment of the chat, 3-16 words, my texting style, "
         "obeys platform rules and my menu. plain ASCII in English part. "
-        + (f"Only the SELL and PRIVATE replies mention money: '{extra['price']} extra' and nothing else, in the "
-           "translation too; never write {price}.\n" if extra else
+        + (f"The PRIVATE reply names '{extra['price']} {'сверху' if ru_chat else 'extra'}' and no other sum. {{price}} appears ONLY in the SELL "
+           "reply (keep {price} as is in the translation too): it is a separate sale here on my cam, it never mentions private or "
+           "the extra.\n" if extra else
            "{price} appears ONLY in the SELL reply (keep {price} as is in the translation too); the PRIVATE "
            "reply never has a price.\n") +
         "OUTPUT: only JSON, no markdown:\n"
@@ -4687,7 +4704,7 @@ def get_variants(chat_text, img_b64, hint="", force=False, on_partial=None, phot
         sale_fix(vs, roles_now, toy, extra, ru_chat)
         for i, r in enumerate(roles_now[:len(vs)]):
             vs[i] = tidy_reply(vs[i], r.get("key", ""))
-            if r.get("key") in ("sell", "offer") and not (toy or extra):
+            if r.get("key") in ("sell", "offer") and not toy:
                 vs[i] = vary_end(vs[i], seed)
         return vs
     on_partial = lambda v: show(polish(Variants(v)))  # noqa: E731
@@ -4736,7 +4753,7 @@ def get_variants(chat_text, img_b64, hint="", force=False, on_partial=None, phot
                 print(f"[проверка] оставляю как есть: {type(e).__name__}: {str(e)[:100]}")
             check_cancel(gen)
     for i, r in enumerate(roles_cfg(cfg, mode)):
-        if extra and r.get("key") in ("private", "sell"):
+        if extra and r.get("key") == "private":
             pass                                       # сумма уже на месте (Extra)
         elif r.get("key") == "private" and i < len(variants) and PRICE_SLOT in variants[i]:
             variants[i] = strip_price(variants[i])     # модель всё же вписала цену в приват — убираем
