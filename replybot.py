@@ -61,7 +61,7 @@ except Exception:
     user32 = None
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-APP_VERSION = "7.0.0"     # номер СБОРКИ для обновлений — только растёт (боты 6.x сравнивают именно его)
+APP_VERSION = "7.0.1"     # номер СБОРКИ для обновлений — только растёт (боты 6.x сравнивают именно его)
 
 
 def display_ver(v):
@@ -78,6 +78,7 @@ def display_ver(v):
 APP_DISPLAY = display_ver(APP_VERSION)   # «1.0.0» — в окне, меню, логах
 # история обновлений (Настройки → «Обновления») — новые сверху, по строчке
 CHANGELOG = [
+    ("1.0.1", "Цена в твоём сообщении («…for extra 333 tks») больше не считается его чаевыми; клик по «типал» убирает ошибочную отметку"),
     ("1.0.0", "Первая версия 1.0: всё, что ниже, плюс мгновенная реакция окна на мышку и фокус и эта история"),
     ("6.5.5", "Мышка над окном — оно не бледное, без клика; убраны файлы README"),
     ("6.5.4", "Список «Что я делаю» не прыгает при выборе пунктов"),
@@ -1128,7 +1129,9 @@ _TIP_RE = re.compile(r"\btip(?:ped|s)?\b.{0,20}\d|\d+\s*(?:tokens?|tks?|tk|то�
 # системные строки сайта — не его и не твои: конец привата, «has paid 244 tokens to end the private show early»
 # явные чаевые (а не цена в чьём-то сообщении: «…on cam, 200 tks and i push it deeper»)
 _TIP_STRONG = re.compile(r"\btip(?:ped|s)?\b|^\s*\$\s?\d|\bvibe\b|^\s*\d{1,3}\s*[cсCС]\.\s*[oоOО][tтTТ]\s|\bsent\b|"
-                         r"\bgave\b|чаевы|^\s*\+?\d+\s*(?:tokens?|tks?|tk|токен\w*)\s*[!.]*\s*$", re.I)
+                         r"\bgave\b|чаевы", re.I)
+# (просто «333 tks» строкой — НЕ всегда чаевые: это может быть вторая строка твоего сообщения
+#  «…for extra / 333 tks» — такую строку проверяет _tip_in_message)
 _SYS_RE = re.compile(r"\bprivate show (?:has )?(?:finished|ended|started|began|is starting)|\bhas paid \d+|"
                      r"tokens? to end the private|\b(?:private|spy|group) show request\b", re.I)
 _ME_PREFIX = re.compile(r"^\s*(?:you|me|я|вы)\s*[:>]", re.I)
@@ -1337,6 +1340,8 @@ def _tip_in_message(lines, i, W):
     l, t = lines[i], lines[i]["text"]
     if len(t.split()) >= 5 and re.search(r"\b(?:i|im|u|you|ur|my|me|if|and|when|then)\b", t, re.I):
         return True
+    if l["left"] >= 0.3 * W and l.get("right", 0) >= 0.8 * W:
+        return True                       # прижата вправо — твой пузырь (уведомления о чаевых слева или по центру)
     if i == 0:
         return False
     p = lines[i - 1]
@@ -3653,6 +3658,19 @@ def member_set_note(nick, note):
         d[key] = r
         _members_save(d)
         print(f"[мемберы] заметка о {r['nick']}: {r['note'] or '— (убрана)'}")
+        return dict(r)
+
+
+def member_clear_tip(nick):
+    """Карточка мембера: клик по «типал до N» — убрать ошибочную отметку о чаевых."""
+    with _MEMBERS["lock"]:
+        d = _members()
+        r = d.get(str(nick or "").lower())
+        if not r:
+            return None
+        r["tipped"], r["max_tip"] = False, 0
+        _members_save(d)
+        print(f"[мемберы] {r['nick']}: отметка «типал» убрана вручную")
         return dict(r)
 
 
@@ -7118,6 +7136,11 @@ class WebApp(App):
             if nick and member_set_note(nick, msg.get("note", "")) is not None:
                 self._send_member(nick)
                 self.web_send({"op": "toast", "tone": "ok", "text": f"Заметка о {nick} сохранена"})
+        elif op == "member_tip_clear":
+            nick = str(msg.get("nick") or "")
+            if nick and member_clear_tip(nick) is not None:
+                self._send_member(nick)
+                self.web_send({"op": "toast", "tone": "ok", "text": f"{nick}: отметка «типал» убрана"})
         elif op in ("upd_go", "upd_install", "upd_check"):
             self.update_now()
         elif op == "nicks_set":
