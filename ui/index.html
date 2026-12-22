@@ -276,12 +276,30 @@ kbd{font:500 11px/1 var(--mono);padding:2px 5px;border-radius:4px;border:1px sol
   outline:none;font-variant-numeric:tabular-nums}
 .use .ubud .hint{margin:0;font-size:11.5px;color:var(--text-3);flex:1;min-width:0}
 .nicks .nrow{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12.5px;color:var(--text-2)}
-.nicks .nrow span{width:74px;flex:none}
-.nicks .nrow input{flex:1;min-width:0;padding:6px 9px;border-radius:var(--r-sm);border:1px solid var(--border-2);background:var(--bg);
+.nicks .nrow > span{width:74px;flex:none}
+.nicks .nrow > input{flex:1;min-width:0;padding:6px 9px;border-radius:var(--r-sm);border:1px solid var(--border-2);background:var(--bg);
   color:var(--text);font:inherit;font-size:12.5px;outline:none}
-.nicks .nrow input:focus{border-color:var(--text-3)}
+.nicks .nrow > input:focus{border-color:var(--text-3)}
 .nicks .hint{font-size:11.5px;color:var(--text-3);margin:4px 0 2px}
 .nicks .nrow + .hint{margin-top:8px}
+/* ники — как теги: ввела ник, Enter — он становится плашкой, рядом можно писать следующий */
+.nicks .nrow{align-items:flex-start} .nicks .nrow > span{padding-top:8px}
+.ntags{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-height:34px;padding:4px 6px;
+  border-radius:var(--r-sm);border:1px solid var(--border-2);background:var(--bg);cursor:text;transition:border-color .12s}
+.ntags:focus-within{border-color:var(--text-3)}
+.ntag{display:inline-flex;align-items:center;gap:2px;height:24px;padding:0 3px 0 8px;border-radius:6px;font-size:12.5px;
+  color:var(--text);background:var(--surface-3);border:1px solid var(--border-2);white-space:nowrap;max-width:100%;
+  animation:tagIn .14s ease-out}
+.ntags.mine .ntag{background:var(--accent-soft);border-color:var(--accent-line)}
+.ntag .nx{width:18px;height:18px;border-radius:4px;display:grid;place-items:center;color:var(--text-3)}
+.ntag .nx:hover{color:var(--text);background:rgba(255,255,255,.08)}
+.ntags.armed .ntag:last-of-type{border-color:var(--red);background:var(--red-soft)}
+.ntag.flash{animation:tagFlash .5s}
+.nin{flex:1;min-width:90px;height:24px;border:0;background:transparent;color:var(--text);font:inherit;font-size:12.5px;outline:none;padding:0 2px}
+.nin::placeholder{color:var(--text-3)}
+.ntags.bad{border-color:var(--amber)} .ntags.bad .nin{color:var(--amber)}
+@keyframes tagIn{from{opacity:0;transform:scale(.92)}}
+@keyframes tagFlash{30%{border-color:var(--amber);background:var(--amber-soft)}}
 #cMake{height:34px;font-size:13px}
 .chint{font-size:11.5px;color:var(--text-3);margin:2px 2px 0}
 .ccard{padding:10px 12px;border-radius:var(--r-lg);border:1px solid var(--border);background:var(--surface);cursor:pointer;
@@ -362,6 +380,17 @@ kbd{font:500 11px/1 var(--mono);padding:2px 5px;border-radius:4px;border:1px sol
   background:var(--bg);transition:.12s}
 .mrow:hover{border-color:var(--border-2)}
 .mrow.sel{border-color:var(--accent-line);background:var(--accent-soft)}
+/* основная — розовая рамка и полоса слева, запасные — синие: видно сразу, кто отвечает */
+.mrow.main{border-color:var(--accent);background:linear-gradient(90deg,rgba(224,85,127,.2),rgba(224,85,127,.06) 70%);
+  box-shadow:inset 3px 0 0 var(--accent)}
+.mrow.backup{border-color:rgba(91,155,240,.55);background:linear-gradient(90deg,rgba(91,155,240,.15),rgba(91,155,240,.04) 70%);
+  box-shadow:inset 3px 0 0 var(--blue)}
+.mrow.main .mrank{color:var(--accent);font-weight:700} .mrow.backup .mrank{color:var(--blue);font-weight:700}
+.badge.main{color:#fff;background:var(--accent);font-weight:600}
+.badge.main .ic{fill:currentColor}
+.badge.backup{color:#cfe0ff;background:rgba(91,155,240,.28);font-weight:600}
+.macts button:disabled{opacity:.35;cursor:default}
+.macts button:disabled:hover{background:none;color:var(--text-2)}
 .mrank{font:500 11px var(--mono);color:var(--text-3);width:18px}
 .mname{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mid{font:11px var(--mono);color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -477,6 +506,7 @@ body.compact [data-tip].tip-r:hover::after{left:auto;right:0;transform:none}
 <symbol id="i-message-circle-question" viewBox="0 0 24 24"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/> <path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5"/> <path d="M12 17h.01"/></symbol>
 <symbol id="i-user-round" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/> <path d="M20 21a8 8 0 0 0-16 0"/></symbol>
 <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></symbol>
+<symbol id="i-life-buoy" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/> <path d="m4.93 4.93 4.24 4.24"/> <path d="m14.83 9.17 4.24-4.24"/> <path d="m14.83 14.83 4.24 4.24"/> <path d="m9.17 14.83-4.24 4.24"/> <circle cx="12" cy="12" r="4"/></symbol>
 <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"/></symbol>
 <symbol id="i-refresh-cw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/> <path d="M21 3v5h-5"/> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/> <path d="M8 16H3v5"/></symbol>
 <symbol id="i-zap" viewBox="0 0 24 24"><path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z"/></symbol>
@@ -938,16 +968,25 @@ function labLine(m){
   return b;
 }
 function modelRow(m, k, chosen){
-    const el = document.createElement("div"); el.className = "mrow" + (chosen.has(m.id) ? " sel" : "");
-    const acts = '<button data-a="main">' + ic("star", "xs") + 'Основная</button><button data-a="add">' + ic("plus", "xs") + 'Запасная</button>' +
-        (chosen.has(m.id) ? '<button data-a="del">' + ic("x", "xs") + 'Убрать</button>' : "");
+    const ids = (S.current && S.current.ids) || [...chosen], pos = ids.indexOf(m.id), full = ids.length >= 3;
+    const role = pos === 0 ? "main" : pos > 0 ? "backup" : "";
+    const el = document.createElement("div"); el.className = "mrow" + (role ? " sel " + role : ""); el.dataset.role = role;
+    const del = role && ids.length > 1 ? '<button data-a="del">' + ic("x", "xs") + 'Убрать</button>' : "";
+    const acts = role === "main" ? del
+      : role === "backup" ? '<button data-a="main">' + ic("star", "xs") + 'Сделать основной</button>' + del
+      : '<button data-a="main">' + ic("star", "xs") + 'Основная</button><button data-a="add"' +
+        (full ? ' disabled title="Уже две запасные — сначала убери одну"' : "") + '>' + ic("plus", "xs") + 'Запасная</button>';
+    const badge = role === "main" ? '<span class="badge main" title="Отвечает эта модель">' + ic("star") + 'Основная</span>'
+      : role === "backup" ? '<span class="badge backup" title="Отвечает, только если основная не смогла">' + ic("life-buoy") +
+        'Запасная' + (ids.length > 2 ? " " + pos : "") + '</span>' : "";
     el.innerHTML = '<div style="min-width:0;display:flex;gap:8px;align-items:center"><span class="mrank">' + (k + 1) + '</span><div style="min-width:0">' +
       '<div class="mname">' + esc(m.name) + '</div><div class="mid">' + esc(m.id) + '</div></div></div>' +
       '<div class="mprice">' + (m.per100 != null ? (m.per100 === 0 ? "бесплатно" : "$" + m.per100.toFixed(3)) : "цена на сайте") +
         '<small>за 100 ответов</small></div>' +
-      '<div class="mbadges">' + (chosen.has(m.id) ? '<span class="badge cur">' + ic("check") + 'выбрана</span>' : "") + labLine(m) + '</div>' +
+      '<div class="mbadges">' + badge + labLine(m) + '</div>' +
       '<div class="macts">' + acts + '</div>';
     el.querySelectorAll("button[data-a]").forEach(b => b.addEventListener("click", () => {
+      if (b.disabled) return;
       send("model_set", {action: b.dataset.a, id: m.id}); toast("Сохранено — применится к следующему ответу", "ok");
     }));
     return el;
@@ -1018,29 +1057,85 @@ function menuBlock(){
   el.querySelector("#mAdd").addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); add("dont"); } });
   return el;
 }
-// «Ники»: твои ники на сайтах и кого не читать (боты чата)
+// «Ники»: твои ники на сайтах и кого не читать (боты чата). Ввод — как теги: Enter / пробел / запятая — ник
+// становится плашкой; × или Backspace — убрать. Каждое изменение сохраняется сразу
+const NICK_OK = /^[A-Za-z0-9_.\-]{3,30}$/;
+function tagBox(vals, ph, cls, onChange){
+  const box = document.createElement("div"); box.className = "ntags " + cls;
+  const inp = document.createElement("input"); inp.className = "nin"; inp.maxLength = 40;
+  inp.autocomplete = "off"; inp.spellcheck = false; box.appendChild(inp);
+  const changed = () => { draw(); onChange(vals.slice()); };
+  function draw(){
+    box.querySelectorAll(".ntag").forEach(t => t.remove());
+    vals.forEach((v, i) => {
+      const t = document.createElement("span"); t.className = "ntag"; t.dataset.nick = v;
+      t.innerHTML = '<span>' + esc(v) + '</span><button class="nx" tabindex="-1" title="Убрать" aria-label="Убрать ' + esc(v) + '">' +
+        ic("x", "xs") + '</button>';
+      t.querySelector(".nx").addEventListener("mousedown", e => e.preventDefault());       // фокус остаётся в поле
+      t.querySelector(".nx").addEventListener("click", e => { e.stopPropagation(); vals.splice(i, 1); changed(); inp.focus(); });
+      box.insertBefore(t, inp);
+    });
+    inp.placeholder = vals.length ? "+ ник" : ph;
+    box.classList.remove("armed");
+  }
+  const flash = v => { const t = [...box.querySelectorAll(".ntag")].find(x => x.dataset.nick.toLowerCase() === v.toLowerCase());
+    if (t) { t.classList.remove("flash"); void t.offsetWidth; t.classList.add("flash"); } };
+  // → true, если всё введённое стало плашками
+  const add = raw => {
+    let added = false; const bad = [];
+    String(raw).split(/[\s,;]+/).map(x => x.trim().replace(/^[@:]+|[@:]+$/g, "")).filter(Boolean).forEach(x => {
+      if (!NICK_OK.test(x)) { bad.push(x); return; }
+      if (vals.some(v => v.toLowerCase() === x.toLowerCase())) { flash(x); return; }
+      if (vals.length >= 30) { toast("Не больше 30 ников", "warn"); return; }
+      vals.push(x); added = true;
+    });
+    if (added) changed();
+    box.classList.toggle("bad", bad.length > 0);
+    if (bad.length) { toast("«" + bad[0] + "» — не ник: латиница, цифры, _ . - (3–30 знаков)", "warn"); inp.value = bad.join(" "); }
+    return !bad.length;
+  };
+  inp.addEventListener("keydown", e => {
+    e.stopPropagation();
+    box.classList.remove("bad");
+    if (e.key === "Enter" || e.key === "," || e.key === ";" || e.key === " " || (e.key === "Tab" && inp.value.trim())) {
+      if (inp.value.trim()) { e.preventDefault(); if (add(inp.value)) inp.value = ""; }
+      else if (e.key !== "Tab") e.preventDefault();
+      return;
+    }
+    if (e.key === "Backspace" && !inp.value && vals.length) {
+      e.preventDefault();
+      if (box.classList.contains("armed")) { vals.pop(); changed(); }      // второй Backspace — убрать
+      else box.classList.add("armed");                                     // первый — подсветить последний
+      return;
+    }
+    if (e.key === "Escape") { inp.value = ""; inp.blur(); }
+    box.classList.remove("armed");
+  });
+  inp.addEventListener("paste", e => {
+    const t = (e.clipboardData || window.clipboardData).getData("text") || "";
+    if (/[\s,;]/.test(t.trim())) { e.preventDefault(); if (add(inp.value + " " + t)) inp.value = ""; }
+  });
+  inp.addEventListener("blur", () => { if (inp.value.trim() && add(inp.value)) inp.value = ""; box.classList.remove("armed"); });
+  box.addEventListener("mousedown", e => { if (e.target === box) { e.preventDefault(); inp.focus(); } });
+  draw();
+  return box;
+}
 function nickBlock(){
   const n = S.nicks || {mine: [], ignore: []};
   const el = document.createElement("div"); el.className = "box nicks"; el.id = "nickBlock";
   el.innerHTML = '<div class="phd">' + ic("user-round", "sm") + '<b>Ники</b></div>' +
     '<div class="hint">Строки «ник: текст» с твоим ником — твои. Ник мембера бот берёт из шапки лички, ' +
     'в общем чате — у последнего сообщения.</div>' +
-    '<label class="nrow"><span>Мои ники</span><input id="nMine" maxlength="300" autocomplete="off" placeholder="твой ник на сайтах, через запятую"></label>' +
-    '<label class="nrow"><span>Не читать</span><input id="nIgnore" maxlength="300" autocomplete="off" placeholder="ZerGo0_Bot"></label>' +
-    '<div class="hint">Через запятую. «Не читать» — боты чата: их сообщения бот пропускает. Enter — сохранить.</div>';
-  const mine = el.querySelector("#nMine"), ign = el.querySelector("#nIgnore");
-  mine.value = (n.mine || []).join(", "); ign.value = (n.ignore || []).join(", ");
-  S.nickKey = mine.value + "\n" + ign.value;
-  const save = () => {
-    const a = mine.value.trim(), b = ign.value.trim();
-    if (a + "\n" + b === S.nickKey) return;          // Enter и потеря фокуса — одно сохранение
-    S.nickKey = a + "\n" + b;
-    send("nicks_set", {mine: a, ignore: b});
-  };
-  [mine, ign].forEach(i => {
-    i.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); save(); i.blur(); } });
-    i.addEventListener("change", save);
-  });
+    '<div class="nrow"><span>Мои ники</span><div id="nMine"></div></div>' +
+    '<div class="nrow"><span>Не читать</span><div id="nIgnore"></div></div>' +
+    '<div class="hint">Напиши ник и нажми Enter — добавится плашкой, можно сразу следующий. × — убрать. ' +
+    '«Не читать» — боты чата: их сообщения бот пропускает.</div>';
+  const mine = (n.mine || []).slice(), ign = (n.ignore || []).slice();
+  const save = () => send("nicks_set", {mine: mine.join(" "), ignore: ign.join(" ")});
+  const put = (id, vals, ph, cls) => { const b = tagBox(vals, ph, cls, v => { vals.length = 0; vals.push(...v); save(); });
+    b.id = id; el.querySelector("#" + id).replaceWith(b); };
+  put("nMine", mine, "твой ник на сайтах — Enter", "mine");
+  put("nIgnore", ign, "ник бота чата — Enter", "ign");
   return el;
 }
 function renderNicks(){

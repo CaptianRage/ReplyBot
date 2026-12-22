@@ -61,7 +61,7 @@ except Exception:
     user32 = None
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-APP_VERSION = "7.0.4"     # номер СБОРКИ для обновлений — только растёт (боты 6.x сравнивают именно его)
+APP_VERSION = "7.0.5"     # номер СБОРКИ для обновлений — только растёт (боты 6.x сравнивают именно его)
 
 
 def display_ver(v):
@@ -78,6 +78,8 @@ def display_ver(v):
 APP_DISPLAY = display_ver(APP_VERSION)   # «1.0.0» — в окне, меню, логах
 # история обновлений (Настройки → «Обновления») — новые сверху, по строчке
 CHANGELOG = [
+    ("1.0.5", "Ники — плашками, как теги (Enter — добавить, × — убрать); основная и запасные модели видны сразу; "
+              "выделение — перекрестием как в Minecraft"),
     ("1.0.4", "Минималистичный вид: только ответы и маленькие кнопки с подсказками, окно по размеру ответов "
               "(Настройки → «Окно», трей, ПКМ по кружку)"),
     ("1.0.3", "Настройки → «Расходы»: сегодня, сеанс, 7 дней и всё время с полосками; баланс Venice и лимит ключа "
@@ -5178,6 +5180,52 @@ def draw_icon(c, kind, col, x=0, y=0, w=1.7):
         c.create_oval(x + 4.6, y + 4.6, x + 13.4, y + 13.4, outline="#fff0a0", width=1)
 
 
+# ---------------- курсор выделения: перекрестие как в Minecraft ----------------
+CROSSHAIR_VER = 1
+
+
+def crosshair_cur_bytes(size=32, arm=9, thick=2):
+    """Монохромный .cur: тонкий «+», каждый пиксель которого ИНВЕРТИРУЕТ цвет под собой
+    (AND=1, XOR=1) — как прицел в Minecraft: светлый на тёмном, тёмный на светлом.
+    Остальное прозрачное (AND=1, XOR=0). Горячая точка — центр креста."""
+    import struct
+    c = size // 2 - 1                       # 15: крест из двух полос по 2 px — пиксели 15 и 16
+    on = set()
+    for d in range(-arm, arm + thick):
+        for t in range(thick):
+            on.add((c + d, c + t))          # горизонтальная полоса
+            on.add((c + t, c + d))          # вертикальная
+    row_bytes = size // 8
+    xor = bytearray()
+    for y in range(size - 1, -1, -1):       # BMP хранит строки снизу вверх
+        bits = 0
+        for x in range(size):
+            bits = (bits << 1) | (1 if (x, y) in on else 0)
+        xor += bits.to_bytes(row_bytes, "big")
+    andm = b"\xff" * (row_bytes * size)
+    img = (struct.pack("<IiiHHIIiiII", 40, size, size * 2, 1, 1, 0, len(xor) + len(andm), 0, 0, 2, 0)
+           + b"\x00\x00\x00\x00\xff\xff\xff\x00" + bytes(xor) + andm)
+    head = struct.pack("<HHH", 0, 2, 1) + struct.pack("<BBBBHHII", size, size, 2, 0, c, c, len(img), 22)
+    return head + img
+
+
+def crosshair_cursor():
+    """Курсор для Tk: «{@путь.cur}» (Windows). Не Windows или не вышло — None (тогда «+» рисуем сами)."""
+    if os.name != "nt":
+        return None
+    try:
+        import tempfile
+        path = os.path.join(tempfile.gettempdir(), f"replybot_crosshair_v{CROSSHAIR_VER}.cur")
+        data = crosshair_cur_bytes()
+        if not os.path.exists(path) or os.path.getsize(path) != len(data):
+            with open(path, "wb") as f:
+                f.write(data)
+        return "{@" + path + "}"         # в фигурных скобках — путь с пробелами тоже работает
+    except Exception as e:
+        print(f"[выделение] курсор-перекрестие не создался: {e}")
+        return None
+
+
 class OrbMenu:
     """Меню по правому клику на кружке — тёмная панель в стиле бота вместо системного меню."""
     W = 292
@@ -6079,8 +6127,17 @@ class App:
         ov.attributes("-alpha", 0.3)
         ov.geometry(f"{mon['width']}x{mon['height']}+{mon['left']}+{mon['top']}")
         c = tk.Canvas(ov, bg="black", highlightthickness=0, cursor="none")
+        # перекрестие как в Minecraft: системный курсор, инвертирует цвет под собой и не отстаёт от мышки
+        cur = crosshair_cursor()
+        if cur:
+            try:
+                c.config(cursor=cur)
+            except tk.TclError as e:
+                print(f"[выделение] курсор-перекрестие не подошёл: {e}")
+                cur = None
         c.pack(fill="both", expand=True)
-        circle = c.create_oval(0, 0, 0, 0, outline=PINK, width=3)
+        cross = [] if cur else [c.create_line(0, 0, 0, 0, fill="white", width=2),
+                                c.create_line(0, 0, 0, 0, fill="white", width=2)]
         rect = c.create_rectangle(0, 0, 0, 0, outline=CYAN, width=2)
         tip = c.create_text(0, 0, text=("Выдели фото" if (self._photo_next or getattr(self, "_bc_next", False))
                                         else "Выдели сообщения") + "  ·  Esc — отмена",
@@ -6088,8 +6145,10 @@ class App:
         st = {}
 
         def move(e):
-            c.coords(circle, e.x - 16, e.y - 16, e.x + 16, e.y + 16)
-            c.coords(tip, e.x + 22, e.y + 14)
+            if cross:                       # запасной вариант: «+» рисуем на затемнении
+                c.coords(cross[0], e.x - 9, e.y, e.x + 11, e.y)
+                c.coords(cross[1], e.x, e.y - 9, e.x, e.y + 11)
+            c.coords(tip, e.x + 18, e.y + 14)
 
         def down(e):
             st["p"] = (e.x, e.y)

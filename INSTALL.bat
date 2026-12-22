@@ -2,10 +2,10 @@
 setlocal EnableExtensions
 chcp 65001 >nul
 cd /d "%~dp0"
-title ReplyBot 1.0.4 - ustanovka
+title ReplyBot 1.0.5 - ustanovka
 echo.
 echo  ==========================================
-echo    ReplyBot 1.0.4 - ustanovka v odin klik
+echo    ReplyBot 1.0.5 - ustanovka v odin klik
 echo  ==========================================
 echo.
 
