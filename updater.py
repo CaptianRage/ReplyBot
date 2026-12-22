@@ -27,7 +27,7 @@ MAX_ZIP = 80 * 1024 * 1024
 # твои файлы — обновление их не трогает (их и нет в архиве, но на всякий случай)
 PROTECT = {"config.json", "config.json.tmp", "model_stats.json", "my_messages.json", "my_nicks.json", "members.json",
            "members.txt", "members.json.tmp", "broadcasts.json", "broadcasts.json.tmp", "ReplyBot_log.txt",
-           "usage_log.json", "usage_log.json.tmp",
+           "usage_log.json", "usage_log.json.tmp", "chats.db", "chats.db-journal", "chats.db-wal", "chats.db-shm", "chats.db.bad",
            "_update", "logs", ".git", "__pycache__"}
 NEEDED = ("replybot.py", "ReplyBot.pyw")
 # файлы, которых в программе больше нет: при обновлении убираются из папки бота (копия — в backup)

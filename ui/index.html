@@ -193,6 +193,7 @@ kbd{font:500 11px/1 var(--mono);padding:2px 5px;border-radius:4px;border:1px sol
   max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .who button:hover{border-color:var(--accent);color:var(--text)}
 #mKind{height:22px;margin-left:auto;border-radius:var(--r-sm);border:1px solid var(--border-2);background:var(--surface-2);color:var(--text-2);font:11.5px var(--font);outline:none;max-width:130px}
+#mForget.sure{width:auto;padding:0 6px;color:var(--red);font-size:11.5px}
 #mKind.set{color:var(--accent);border-color:var(--accent-line)}
 .note .mine{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--text-2);text-decoration:underline;text-underline-offset:2px}
 .note .mine:hover{color:var(--text)}
@@ -360,6 +361,7 @@ kbd{font:500 11px/1 var(--mono);padding:2px 5px;border-radius:4px;border:1px sol
 .member .mn{display:flex;align-items:center;gap:6px;margin-top:4px;color:var(--text)}
 .member .mn .ph{color:var(--text-3)}
 .member .mn button{margin-left:auto;display:grid;place-items:center;width:24px;height:22px;border-radius:6px;color:var(--text-3)}
+.member .mn button + button{margin-left:0}
 .member .mn button:hover{background:var(--surface-2);color:var(--text)}
 .member .mn input{flex:1;min-width:0;padding:4px 7px;border-radius:6px;border:1px solid var(--border-2);background:var(--bg);
   color:var(--text);font:inherit;font-size:12px;outline:none}
@@ -1419,12 +1421,17 @@ function renderMember(m){
   const kind = (m.kinds || []).length ? '<select id="mKind"' + (m.kind || auto ? ' class="set"' : "") + ' title="Какой он — под это бот подстраивает ответы">' +
     '<option value="">' + (auto && !m.kind ? esc(nm[auto]) + " (сам понял)" : "тип: авто") + '</option>' +
     m.kinds.map(x => '<option value="' + esc(x[0]) + '"' + (x[0] === m.kind ? " selected" : "") + '>' + esc(x[1]) + '</option>').join("") + '</select>' : "";
+  if (m.lines) bits.push('<span class="dim" title="Сообщений в памяти. Хранятся только на твоём компьютере">· в памяти: ' + (+m.lines).toLocaleString("ru-RU") +
+    (m.since ? ' с ' + esc(m.since) : '') + '</span>');
   if (m.about) bits.push('<span class="dim" title="' + esc(m.about) + '">· помню: ' + esc(m.about.length > 34 ? m.about.slice(0, 33) + "…" : m.about) + '</span>');
   el.innerHTML = '<div class="mh">' + ic("user-round", "sm") + bits.join(" ") + kind + '</div>' +
     '<div class="mn">' + (m.note ? '<span>' + esc(m.note) + '</span>' : '<span class="ph">Заметка о нём — бот учтёт в ответах</span>') +
-    '<button id="mEdit" title="Заметка о нём">' + ic("pencil", "sm") + '</button></div>';
+    '<button id="mEdit" title="Заметка о нём">' + ic("pencil", "sm") + '</button><button id="mForget" title="Забыть его: удалить карточку и всю переписку">' + ic("x", "sm") + '</button></div>';
   el.hidden = false;
   $("#mEdit").onclick = editMemberNote;
+  const fg = $("#mForget");                 // два клика: первый спрашивает, второй удаляет
+  fg.onclick = () => { if (fg.classList.contains("sure")) { send("member_forget", {nick: m.nick}); return; }
+    fg.classList.add("sure"); fg.innerHTML = "Забыть?"; setTimeout(() => { fg.classList.remove("sure"); fg.innerHTML = ic("x", "sm"); }, 3500); };
   const ks = $("#mKind"); if (ks) ks.onchange = () => send("member_kind", {nick: m.nick, kind: ks.value});
   const tp = $("#mTip");
   if (tp) tp.onclick = () => { tp.style.opacity = ".4"; send("member_tip_clear", {nick: m.nick}); };

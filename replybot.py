@@ -29,6 +29,7 @@ import queue
 import random
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -64,7 +65,7 @@ except Exception:
     user32 = None
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-APP_VERSION = "7.0.8"     # номер СБОРКИ для обновлений — только растёт (боты 6.x сравнивают именно его)
+APP_VERSION = "7.0.9"     # номер СБОРКИ для обновлений — только растёт (боты 6.x сравнивают именно его)
 
 
 def display_ver(v):
@@ -81,6 +82,7 @@ def display_ver(v):
 APP_DISPLAY = display_ver(APP_VERSION)   # «1.0.0» — в окне, меню, логах
 # история обновлений (Настройки → «Обновления») — новые сверху, по строчке
 CHANGELOG = [
+    ("1.0.9", "Помнит переписку с каждым мембером навсегда (если виден ник), кнопка «Забыть» в карточке"),
     ("1.0.8", "Мелкие скрины: больше не думает, что он молчит; помнит переписку и свой подход к каждому (куколд, романтик, "
               "ножки…); умнее понимает уточнения"),
     ("1.0.7", "Ответы умнее: слушает уточнения, не сбивает цену, не продаёт уже оплаченное, меньше повторов; "
@@ -3695,7 +3697,9 @@ def build_prompt(cfg, chat_text, hint, n, lang, history="", photo=None, recent=N
     else:
         parts = ["Chat text was read from a screenshot by OCR (may have typos). " + labels]
     if history:
-        parts.append("EARLIER IN THIS CONVERSATION (from memory, oldest first):\n" + history[-3000:])
+        parts.append("EARLIER IN THIS CONVERSATION (from memory, oldest first" + (
+            "; marks in [brackets] say how long ago — it is good to bring an older thing up like someone who remembers him ('how did … go?'), "
+            "but don't treat it as happening now, and don't answer old messages" if "[" in history else "") + "):\n" + history[-3000:])
     parts.append("CURRENT SCREEN (OCR):\n" + (chat_text.strip()[:5000] or (
         "(OCR found no text — read the chat from the screenshot)" if screenshot else "(nothing readable)")))
     good = lambda t: bool(t) and not cyr_as_latin(t) and len(re.findall(r"[^\W\d_]", t)) >= 2  # noqa: E731
@@ -4979,9 +4983,6 @@ def member_seen(nick, chat_text, meta, cfg=None):
                 r["tipped"] = True
                 r["max_tip"] = max(int(r.get("max_tip", 0)), int(m.group(2)))
         d[key] = r
-        if len(d) > 2000:          # самые давние — вон
-            for k in sorted(d, key=lambda k: d[k].get("last", ""))[:len(d) - 2000]:
-                d.pop(k, None)
         _members_save(d)
 
 
@@ -5087,13 +5088,130 @@ def approach_block(kinds, about="", tips=0):
             "\nPlay his thing naturally. Don't name his type, don't repeat these words to him, don't mention notes.")
 
 
+CHATS_PATH = os.path.join(BASE, "chats.db")
+
+
+class ChatDB:
+    """Переписка с мемберами навсегда: chats.db рядом с ботом (SQLite). Новая строка дописывается, файл целиком не
+    переписывается — размер на скорость не влияет. Только те, чей ник виден. Наружу файл не уходит."""
+
+    def __init__(self, path):
+        self.path, self._c, self._lock, self._off = path, None, threading.RLock(), False
+
+    def _open(self):
+        c = sqlite3.connect(self.path, check_same_thread=False, timeout=5)
+        c.execute("PRAGMA synchronous=NORMAL")
+        c.execute("CREATE TABLE IF NOT EXISTS lines(id INTEGER PRIMARY KEY, nick TEXT, ts REAL, who TEXT, text TEXT, k TEXT)")
+        c.execute("CREATE INDEX IF NOT EXISTS by_nick ON lines(nick, id)")
+        c.commit()
+        return c
+
+    def _run(self, fn, default=None):
+        with self._lock:
+            if self._off:
+                return default
+            for attempt in (0, 1):
+                try:
+                    if self._c is None:
+                        self._c = self._open()
+                    r = fn(self._c)
+                    self._c.commit()
+                    return r
+                except sqlite3.DatabaseError as e:
+                    print(f"[память] chats.db: {type(e).__name__}: {e}")
+                    locked = isinstance(e, sqlite3.OperationalError)
+                    self.close()
+                    if locked or attempt:
+                        return default
+                    try:                       # файл испорчен (выключили свет) — откладываем его и начинаем новый
+                        os.replace(self.path, self.path + ".bad")
+                        print("[память] файл повреждён: отложен как chats.db.bad, начинаю новый")
+                    except OSError:
+                        self._off = True
+                        return default
+                except Exception as e:
+                    print(f"[память] chats.db: {type(e).__name__}: {e}")
+                    return default
+
+    def close(self):
+        with self._lock:
+            try:
+                if self._c is not None:
+                    self._c.close()
+            except Exception:
+                pass
+            self._c = None
+
+    def add(self, nick, rows):
+        """rows: [(кто, текст, ключ, время)]"""
+        if nick and rows:
+            self._run(lambda c: c.executemany("INSERT INTO lines(nick, who, text, k, ts) VALUES(?,?,?,?,?)",
+                                              [(nick.lower(), w, t, k, ts) for w, t, k, ts in rows]))
+
+    def last(self, nick, n=60):
+        r = self._run(lambda c: c.execute("SELECT who, text, k, ts FROM lines WHERE nick=? ORDER BY id DESC LIMIT ?",
+                                          (nick.lower(), n)).fetchall(), []) if nick and os.path.exists(self.path) else []
+        return list(reversed(r or []))
+
+    def count(self, nick):
+        r = self._run(lambda c: c.execute("SELECT COUNT(*), MIN(ts) FROM lines WHERE nick=?", (nick.lower(),)).fetchone(),
+                      None) if nick and os.path.exists(self.path) else None
+        return (int(r[0]), float(r[1] or 0)) if r else (0, 0.0)
+
+    def set_who(self, nick, keys, who):
+        if nick and keys:
+            self._run(lambda c: c.executemany("UPDATE lines SET who=? WHERE nick=? AND k=?", [(who, nick.lower(), k) for k in keys]))
+
+    def forget(self, nick):
+        def fn(c):
+            c.execute("PRAGMA secure_delete=ON")          # текст затирается, а не просто помечается удалённым
+            return c.execute("DELETE FROM lines WHERE nick=?", (nick.lower(),)).rowcount
+        return self._run(fn, 0) if nick and os.path.exists(self.path) else 0
+
+
+def ago_ru_en(sec):
+    """«3 days ago» — для модели: чтобы старое не принимала за сегодняшнее."""
+    h = sec / 3600
+    if h < 6:
+        return ""
+    if h < 20:
+        return "earlier today or last night"
+    d = max(1, round(h / 24))
+    return "yesterday" if d == 1 else f"{d} days ago" if d < 14 else f"{round(d / 7)} weeks ago" if d < 60 else f"{round(d / 30)} months ago"
+
+
 class Threads:
-    """Переписки за последние часы (только в памяти программы). Мелкий снимок «одно сообщение» узнаём по общим
-    строкам или нику: тогда известно, кто он, что было раньше и чья какая строка. Нет общего — не гадаем."""
+    """Переписки. По нику — навсегда (ChatDB). Мелкий снимок «одно сообщение» узнаём по общим строкам, но только среди
+    свежих чатов: по всей истории одинаковые фразы нашлись бы у разных людей. Нет общего — не гадаем."""
     KEEP, MAX_AGE = 30, 4 * 3600
 
-    def __init__(self):
-        self.items, self._n, self._lock = [], 0, threading.Lock()
+    def __init__(self, db=None):
+        self.items, self._n, self._lock, self.db = [], 0, threading.RLock(), db
+
+    def _new(self, nick=""):
+        self._n += 1
+        return {"id": self._n, "nick": nick, "lines": [], "at": {}, "saved": set(), "about": "", "kind": "", "tips": 0,
+                "ts": time.time(), "new": True}
+
+    def _load(self, nick):
+        """Человек вернулся (хоть через год): поднимаем последние строки переписки с диска."""
+        rows = self.db.last(nick) if self.db else []
+        if not rows:
+            return None
+        th = self._new(nick)
+        th["lines"] = [(w, t, k) for w, t, k, _ in rows]
+        th["at"] = {k: ts for _, _, k, ts in rows}
+        th["saved"], th["new"] = {k for _, _, k, _ in rows}, False
+        self.items.append(th)
+        print(f"[память] {nick}: вспомнил {len(rows)} строк")
+        return th
+
+    def _save(self, th):
+        if self.db and th.get("nick"):
+            rows = [(w, t, k, th["at"].get(k, time.time())) for w, t, k in th["lines"] if k not in th["saved"]]
+            if rows:
+                self.db.add(th["nick"], rows)
+                th["saved"].update(r[2] for r in rows)
 
     @staticmethod
     def _bare(t):
@@ -5117,6 +5235,7 @@ class Threads:
             live = self._live()
             if nick:
                 th = next((t for t in reversed(live) if t["nick"].lower() == nick.lower()), None)
+                th = th or self._load(nick)
                 if th:
                     return th
             cur = [k for k in (self._bare(t) for w, t in parse_transcript(text) if w in ("HIM", "ME", "")) if len(k) >= 10]
@@ -5148,8 +5267,7 @@ class Threads:
         public = len(authors) >= 2
         with self._lock:
             if th is None:
-                self._n += 1
-                th = {"id": self._n, "nick": nick, "lines": [], "about": "", "kind": "", "tips": 0, "ts": 0, "new": True}
+                th = self._new(nick)
                 self.items.append(th)
             else:
                 th["new"] = False
@@ -5168,6 +5286,8 @@ class Threads:
                     seen = seen or bool(k)
                     continue
                 th["lines"].append((w, t, k))
+                th["at"][k] = time.time()
+            self._save(th)
             th["lines"] = th["lines"][-60:]
             th["seen"] = seen
             return th
@@ -5177,15 +5297,35 @@ class Threads:
         k = self._bare(text)
         if th is not None and k and not any(self._same(k, q) for _, _, q in th["lines"][-6:]):
             th["lines"].append(("ME", str(text).replace("{price}", "…"), k))
-            th["ts"] = time.time()
+            th["ts"] = th["at"][k] = time.time()
+            self._save(th)
 
     def earlier(self, th, text, n=12):
         """Что было в этой переписке раньше и чего нет на снимке."""
         if not th:
             return ""
         cur = [self._bare(t) for _, t in parse_transcript(text)]
-        rest = [(w, t) for w, t, k in th["lines"] if not any(self._same(k, c) for c in cur if c)]
-        return "\n".join(f"{w}: {t}" for w, t in rest[-n:])
+        rest = [(w, t, th["at"].get(k)) for w, t, k in th["lines"] if not any(self._same(k, c) for c in cur if c)]
+        out, mark, now = [], "", time.time()
+        for w, t, ts in rest[-n:]:
+            m = ago_ru_en(now - ts) if ts else mark
+            if m != mark:
+                out.append(f"[{m or 'today'}]")
+                mark = m
+            out.append(f"{w}: {t}")
+        return "\n".join(out)
+
+    def flip_to_him(self, th, keys):
+        """«Это он написал»: поправить сторону и в памяти, и на диске."""
+        if th:
+            th["lines"] = [("HIM" if k in keys else w, t, k) for w, t, k in th["lines"]]
+            if self.db:
+                self.db.set_who(th["nick"], keys, "HIM")
+
+    def forget(self, nick):
+        with self._lock:
+            self.items = [t for t in self.items if t["nick"].lower() != str(nick).lower()]
+        return self.db.forget(nick) if self.db else 0
 
     def learn(self, th, meta):
         a = " ".join(str((meta or {}).get("about_him") or "").split())[:200].strip(" .")
@@ -5209,12 +5349,26 @@ class Threads:
             if to is None or th is None or to is th:
                 return to
             to["lines"] += [x for x in th["lines"] if not any(self._same(x[2], q) for _, _, q in to["lines"])]
+            to["at"].update({k: v for k, v in th["at"].items() if k not in to["at"]})
             to["ts"], to["new"] = time.time(), False
+            self._save(to)
             self.items = [t for t in self.items if t is not th and t is not to] + [to]
             return to
 
 
-threads = Threads()
+threads = Threads(ChatDB(CHATS_PATH))
+
+
+def member_forget(nick):
+    """Кнопка «Забыть»: и карточка, и вся переписка с ним — без следа."""
+    n = threads.forget(nick)
+    with _MEMBERS["lock"]:
+        d = _members()
+        had = d.pop(str(nick or "").lower(), None)
+        if had:
+            _members_save(d)
+    print(f"[мемберы] забыт по просьбе: карточка {'удалена' if had else 'не найдена'}, строк переписки: {n}")
+    return bool(had or n)
 
 
 def thread_view(th, text, note=""):
@@ -7776,8 +7930,7 @@ class App:
         self.chat_text = text
         th = getattr(self, "thread", None)
         if th:
-            flip = {Threads._bare(t) for _, t in msgs[k:]}
-            th["lines"] = [("HIM" if q in flip else w, t, q) for w, t, q in th["lines"]]
+            threads.flip_to_him(th, {Threads._bare(t) for _, t in msgs[k:]})
         self.run(self.instr_value(), precomputed=text, force=True, mode="reply")
 
     def who_set(self, tid):
@@ -9000,6 +9153,14 @@ class WebApp(App):
             if nick and member_set_note(nick, msg.get("note", "")) is not None:
                 self._send_member(nick)
                 self.web_send({"op": "toast", "tone": "ok", "text": f"Заметка о {nick} сохранена"})
+        elif op == "member_forget":
+            nick = str(msg.get("nick") or "")
+            if nick and member_forget(nick):
+                if (getattr(self, "thread", None) or {}).get("nick", "").lower() == nick.lower():
+                    self.thread = None
+                self._chat_mem = None
+                self.web_send({"op": "member", "nick": ""})
+                self.web_send({"op": "toast", "tone": "ok", "text": f"{nick}: переписка и карточка удалены"})
         elif op == "member_kind":
             nick = str(msg.get("nick") or "")
             if nick and member_set_kind(nick, str(msg.get("kind") or "")) is not None:
@@ -9156,13 +9317,15 @@ class WebApp(App):
             return
         lab = {v[0].lower(): menu_label(k).lower() for k, v in MENU_CATALOG.items()}   # «пук» → «farting» (EN)
         lab.update({"писать": "pee", "гейп": "gape"})            # из старых заметок (пунктов больше нет)
+        cnt, since = threads.db.count(r.get("nick", nick)) if threads.db else (0, 0.0)
         self.web_send({"op": "member", "nick": r.get("nick", nick), "seen": r.get("seen", 0),
                        "tipped": bool(r.get("tipped")), "max_tip": r.get("max_tip", 0),
                        "wants": r.get("wants", [])[:3],
                        "asked_no": [lab.get(str(a).lower(), a) for a in r.get("asked_no", [])[:4]],
                        "note": r.get("note", ""), "first": r.get("first", ""), "about": r.get("about", ""),
                        "kind": r.get("kind", ""), "auto": (self._meta or {}).get("kinds", [])[:1],
-                       "kinds": [[k, v[0]] for k, v in KINDS.items()]})
+                       "kinds": [[k, v[0]] for k, v in KINDS.items()],
+                       "lines": cnt, "since": time.strftime("%d.%m.%Y", time.localtime(since)) if cnt else ""})
 
     def _send_who(self):
         if not self.web_ok:
