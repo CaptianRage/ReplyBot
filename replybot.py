@@ -61,7 +61,7 @@ except Exception:
     user32 = None
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-APP_VERSION = "7.0.5"     # номер СБОРКИ для обновлений — только растёт (боты 6.x сравнивают именно его)
+APP_VERSION = "7.0.6"     # номер СБОРКИ для обновлений — только растёт (боты 6.x сравнивают именно его)
 
 
 def display_ver(v):
@@ -78,6 +78,8 @@ def display_ver(v):
 APP_DISPLAY = display_ver(APP_VERSION)   # «1.0.0» — в окне, меню, логах
 # история обновлений (Настройки → «Обновления») — новые сверху, по строчке
 CHANGELOG = [
+    ("1.0.6", "Окно больше не дрожит в минималистичном виде; ответы не перерисовываются, пока пишутся; после ответа "
+              "сразу работают цифры 1–5; окно не выскакивает из трея при отмене выделения"),
     ("1.0.5", "Ники — плашками, как теги (Enter — добавить, × — убрать); основная и запасные модели видны сразу; "
               "выделение — перекрестием как в Minecraft"),
     ("1.0.4", "Минималистичный вид: только ответы и маленькие кнопки с подсказками, окно по размеру ответов "
@@ -1970,17 +1972,17 @@ def texting_fix(v):
     return re.sub(r" {2,}", " ", v).strip()
 
 
-_LAT2CYR = str.maketrans("aceopxykmtbhAСEOPXYKMTBH".replace("С", "C"), "асеорхукмтвнАСЕОРХУКМТВН")
+_LAT2CYR_RU = str.maketrans("aceopxykmtbhAСEOPXYKMTBH".replace("С", "C"), "асеорхукмтвнАСЕОРХУКМТВН")
 _MIXED_WORD = re.compile(r"[A-Za-zА-Яа-яЁё]+")
 
 
-def fix_mixed_script(v):
+def fix_mixed_ru(v):
     """«побалyй» → «побалуй»: модель иногда вставляет латинскую букву-двойник в русское слово."""
     def one(m):
         w = m.group(0)
         cyr = len(re.findall(r"[А-Яа-яЁё]", w))
         if cyr and cyr > len(w) - cyr:
-            return w.translate(_LAT2CYR)
+            return w.translate(_LAT2CYR_RU)
         return w
     return _MIXED_WORD.sub(one, v)
 
@@ -1988,7 +1990,7 @@ def fix_mixed_script(v):
 def humanize_style(v):
     """Страховка стиля: реальная переписка — мелкими буквами, без точек в конце,
     без апострофов. Для «english / перевод» правим только английскую часть."""
-    v = fix_mixed_script(_SLOT_RE.sub(PRICE_SLOT, v.strip()))
+    v = fix_mixed_ru(_SLOT_RE.sub(PRICE_SLOT, v.strip()))
     if not v:
         return v
     for sep in (" / ", "\n"):
@@ -5817,7 +5819,11 @@ class App:
             self.web_send(usage_payload())
 
     def on_budget(self, d):
-        self.on_warn(f"сегодня потрачено {money(d['today'])} — это больше твоего лимита {money(d['budget'])} в день")
+        text = f"⚠ сегодня потрачено {money(d['today'])} — это больше твоего лимита {money(d['budget'])} в день"
+        if getattr(self, "web_ok", False):       # только плашка: окно из-за неё поверх чата не вытаскиваем
+            self.web_send({"op": "toast", "text": text, "tone": "warn"})
+        else:
+            self.on_warn(text.lstrip("⚠ "))
 
     def on_mtest(self, res):
         self.flash_status(f"🧪 {res['id']}: {res['why']} ({res['secs']} с)")
@@ -7099,7 +7105,7 @@ class App:
             items.append(self._photo_chips(meta))
         elif meta.get("photo_mode") == "blind":
             items.append({"type": "note", "kind": "photo", "label": "ЕГО ФОТО",
-                          "text": f"📷 не разглядела фото ({meta.get('photo_reason')}) — ответ без деталей. "
+                          "text": f"📷 фото не разобрать ({meta.get('photo_reason')}) — ответ без деталей. "
                                   "Отметь ниже, что на нём, или открой фото крупнее и нажми «Фото»"})
             items.append(self._photo_chips(meta))
         if meta.get("mode") == "bait":
@@ -7124,7 +7130,7 @@ class App:
                 f" → ответила {provider_label(meta.get('model', ''))}. Модели и ключи — в ⚙"})
         if meta.get("note"):
             items.append({"type": "note", "kind": "info", "label": "ТВОЁ УТОЧНЕНИЕ",
-                          "text": f"✎ учла: «{meta['note']}»"})
+                          "text": f"✎ учтено: «{meta['note']}»"})
         items += self.render_variants(vs)
         self._result_items = list(items)
         if self.ocr_notice():
@@ -7313,7 +7319,7 @@ class App:
                 full = split_slot(paste_text, "unicode")[0]
                 set_clipboard_text(full)
                 print(f"[печать] отменено: активно «{window_exe(hwnd) or 'нет окна'}», а не чат — текст в буфере")
-                events.put(("warn", 0, ("Не нашла окно чата (активен " + (window_exe(hwnd) or "рабочий стол")
+                events.put(("warn", 0, ("Не нашлось окно чата (активен " + (window_exe(hwnd) or "рабочий стол")
                                         + ") — текст скопирован: кликни в поле чата и нажми Ctrl+V") if to_target else
                             "Поле рассылки не выбрано — текст скопирован: кликни туда и нажми Ctrl+V"))
                 log_action("НЕ НАПЕЧАТАНО (нет окна чата) — скопировано", full)

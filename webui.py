@@ -60,6 +60,14 @@ def _find_hwnd(title="ReplyBot"):
         return None
 
 
+def _visible(hwnd):
+    """Окно показано? None — не узнать."""
+    try:
+        return bool(_user32().IsWindowVisible(hwnd))
+    except Exception:
+        return None
+
+
 def _iconic(hwnd):
     """Окно на самом деле свёрнуто? (спрашиваем Windows, а не флаг pywebview)."""
     try:
@@ -80,7 +88,9 @@ def _showcmd(hwnd, cmd):
         return False
 
 
-def _foreground(hwnd):
+def _to_front(hwnd):
+    """Вывести окно на передний план (раньше называлась _foreground — и её затёрла проверка ниже с тем же
+    именем: окно после ответа не получало фокус, и цифры 1–5 не срабатывали без клика)."""
     try:
         import ctypes
         ctypes.windll.user32.SetForegroundWindow(hwnd)
@@ -132,7 +142,7 @@ def _foreground(hwnd):
 
 
 def _cursor_in(hwnd):
-    """Курсор над окном (окно видно)? Для «бледнее без фокуса»: навела мышку — окно обычное, без клика."""
+    """Курсор над окном (окно видно)? Для «бледнее без фокуса»: мышка над окном — оно обычное, без клика."""
     try:
         import ctypes
         from ctypes import wintypes
@@ -147,40 +157,85 @@ def _cursor_in(hwnd):
         return None
 
 
-def _win_size(hwnd, scale=1.0):
-    """Размер окна в «логических» пикселях (как в create_window) — чтобы вернуть его после компактного вида."""
+def _win_rect(hwnd):
+    """Окно в НАСТОЯЩИХ пикселях Windows: (x, y, ширина, высота) или None."""
     try:
         import ctypes
         from ctypes import wintypes
         rc = wintypes.RECT()
         if not hwnd or not _user32().GetWindowRect(hwnd, ctypes.byref(rc)):
             return None
-        return (int((rc.right - rc.left) / scale), int((rc.bottom - rc.top) / scale))
+        return rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top
     except Exception:
         return None
+
+
+def _work_area(hwnd):
+    """Рабочая область монитора, на котором окно (без панели задач): (верх, низ) или None."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class MONITORINFO(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT),
+                        ("dwFlags", wintypes.DWORD)]
+        u = _user32()
+        u.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+        u.MonitorFromWindow.restype = wintypes.HANDLE
+        u.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(MONITORINFO)]
+        mi = MONITORINFO()
+        mi.cbSize = ctypes.sizeof(MONITORINFO)
+        if not u.GetMonitorInfoW(u.MonitorFromWindow(hwnd, 2), ctypes.byref(mi)):
+            return None
+        return mi.rcWork.top, mi.rcWork.bottom
+    except Exception:
+        return None
+
+
+def _place(hwnd, x, y, w, h):
+    """Размер и место — напрямую в пикселях Windows, без пересчёта масштаба туда-обратно."""
+    try:
+        return bool(_user32().SetWindowPos(hwnd, None, int(x), int(y), int(w), int(h), 0x4 | 0x10))  # NOZORDER|NOACTIVATE
+    except Exception as e:
+        print(f"[web] размер окна: {e}")
+        return False
 
 
 COMPACT_MIN = (300, 140)
 
 
-def plan_fit(st, msg, cur, hcap):
-    """Минималистичный вид. mode=compact — окно по высоте ответов (ширина — своя или прежняя);
-    обычный размер запоминаем один раз, при входе. mode=normal — вернуть запомненный размер.
-    → (ширина, высота) или None (менять нечего)."""
-    mode = msg.get("mode")
-    if mode == "normal":
-        n = st.pop("normal", None)
-        return (int(n[0]), min(int(n[1]), int(hcap))) if n else None
-    if mode != "compact":
+def plan_fit(st, msg, rect, scale, work=None):
+    """Минималистичный вид. Всё — в пикселях Windows: rect = (x, y, w, h), work = (верх, низ) экрана.
+    mode=compact — высота по ответам; ширину меняем ТОЛЬКО при входе (есть «w»), дальше она не трогается:
+    раньше её пересчитывали через масштаб экрана, она «уползала», строки переносились, и окно дрожало.
+    mode=normal — вернуть прежний размер. → (x, y, w, h) или None (менять нечего)."""
+    if not rect:
         return None
-    if st.get("normal") is None and cur:
-        st["normal"] = tuple(cur)
+    x, y, cw, ch = rect
     try:
-        w = int(msg.get("w") or (cur[0] if cur else 400))
-        h = int(msg.get("h") or 300)
+        k = float(msg.get("dpr") or scale)
+        k = k if 0.5 <= k <= 5 else float(scale)
+        mode = msg.get("mode")
+        if mode == "normal":
+            n = st.pop("normal", None)
+            if not n:
+                return None
+            w, h = int(n[0]), int(n[1])
+        elif mode == "compact":
+            w = round(min(900, max(COMPACT_MIN[0], int(msg["w"]))) * k) if msg.get("w") else cw
+            h = round(max(COMPACT_MIN[1], int(msg.get("h") or 300)) * k)
+            if st.get("normal") is None:
+                st["normal"] = (cw, ch)
+        else:
+            return None
     except (TypeError, ValueError):
         return None
-    return (max(COMPACT_MIN[0], min(w, 900)), max(COMPACT_MIN[1], min(h, int(hcap))))
+    if work:
+        top, bottom = work
+        h = min(h, bottom - top - 8)
+        if y + h > bottom and y + ch <= bottom + 4:      # выросло за низ экрана — поднять, чтобы кнопки были видны
+            y = max(top, bottom - h)
+    return None if (abs(w - cw) <= 1 and abs(h - ch) <= 1) else (x, y, w, h)
 
 
 def _is_topmost(hwnd):
@@ -277,13 +332,9 @@ def child_main(cmd_q, evt_q, opts):
             if op == "fit":
                 # минималистичный вид: размер окна меняем прямо здесь (без бота) — сразу, без задержки
                 h = hwnd()
-                size = plan_fit(st, msg, _win_size(h, scale) if h else None, st.get("hcap", 2000))
-                if size:
-                    try:
-                        w.resize(size[0], size[1])
-                        opts["width"], opts["height"] = size
-                    except Exception as e:
-                        print(f"[web] размер окна: {e}")
+                pos = plan_fit(st, msg, _win_rect(h), scale, _work_area(h)) if h else None
+                if pos and _place(h, *pos):
+                    opts["width"], opts["height"] = int(pos[2] / scale), int(pos[3] / scale)
                 return True
             if op == "winset":
                 # переключатели окна действуют мгновенно; бот только сохраняет их в config.json
@@ -438,17 +489,10 @@ def child_main(cmd_q, evt_q, opts):
     except Exception:
         pass
     opts["height"] = H
-    st["hcap"] = max(H, 600)
-    try:
-        scr = webview.screens
-        if scr and int(scr[0].height) > 300:
-            st["hcap"] = int(int(scr[0].height) / scale) - 70
-    except Exception:
-        pass
     W = int(opts.get("width", 540))
     if opts.get("compact"):
         # минималистичный вид с самого запуска: окно сразу маленькое, обычный размер — на потом
-        st["normal"] = (W, H)
+        st["normal"] = (int(W * scale), int(H * scale))
         W, H = int(opts.get("compact_width", 400)), min(H, 320)
         opts["width"], opts["height"] = W, H
 
@@ -577,7 +621,8 @@ def child_main(cmd_q, evt_q, opts):
                 elif op == "hide_shot":
                     # перед снимком чата: видимое окно прячем, свёрнутое оставляем на панели задач
                     h = hwnd()
-                    st["shot_hidden"] = not (h and _iconic(h))
+                    # окно в трее (уже спрятано) — тоже не трогаем: раньше отмена выделения вытаскивала его из трея
+                    st["shot_hidden"] = not (h and (_iconic(h) or _visible(h) is False))
                     if st["shot_hidden"]:
                         w.hide()
                 elif op == "unhide_shot":
@@ -605,7 +650,7 @@ def child_main(cmd_q, evt_q, opts):
                     unminimize()
                     apply_top()
                     if hwnd():
-                        _foreground(hwnd())
+                        _to_front(hwnd())
                     push({"op": "focus"})
                 else:
                     push(m)

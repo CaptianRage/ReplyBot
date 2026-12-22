@@ -282,7 +282,7 @@ kbd{font:500 11px/1 var(--mono);padding:2px 5px;border-radius:4px;border:1px sol
 .nicks .nrow > input:focus{border-color:var(--text-3)}
 .nicks .hint{font-size:11.5px;color:var(--text-3);margin:4px 0 2px}
 .nicks .nrow + .hint{margin-top:8px}
-/* ники — как теги: ввела ник, Enter — он становится плашкой, рядом можно писать следующий */
+/* ники — как теги: ник, Enter — он становится плашкой, рядом можно писать следующий */
 .nicks .nrow{align-items:flex-start} .nicks .nrow > span{padding-top:8px}
 .ntags{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-height:34px;padding:4px 6px;
   border-radius:var(--r-sm);border:1px solid var(--border-2);background:var(--bg);cursor:text;transition:border-color .12s}
@@ -448,8 +448,10 @@ body.compact .wbtn.dot::after{content:"";position:absolute;top:5px;right:6px;wid
 body.compact .wbtn{position:relative}
 body.compact .meta,body.compact #member,body.compact .updbar,body.compact .status:not(.warn):not(.err),body.compact .status:empty{display:none}
 body.compact .status{padding:4px 10px 0;min-height:0}
-body.compact .body{padding:6px 6px 6px 8px;gap:5px}
-body.compact .quote,body.compact .note:not(.error):not(.warn):not(.clickable){display:none}
+/* место под полосу прокрутки занято всегда: появилась/пропала — строки не переносятся и высота не скачет */
+body.compact .body{padding:6px 2px 6px 8px;gap:5px;scrollbar-gutter:stable}
+body.compact .body::-webkit-scrollbar{width:6px} body.compact .body::-webkit-scrollbar-thumb{border-width:1px}
+body.compact .quote,body.compact .note.bait{display:none}
 body.compact .note{font-size:12px;padding:6px 9px}
 body.compact .card{gap:8px;padding:7px 8px 8px 9px;border-radius:8px}
 body.compact .key{width:18px;height:18px;margin-top:1px;border-radius:5px;font-size:10px;color:var(--rc);
@@ -664,7 +666,7 @@ function slotHtml(s, ru){ return esc(s).replace(/\{price\}/g, '<span class="slot
 function card(it){
   const role = it.role || {}; const key = role.key || "agree"; const i = it.i || 0;
   const el = document.createElement("article");
-  el.className = "card role-" + key; el.dataset.i = i; el.tabIndex = -1;
+  el.className = "card role-" + key; el.dataset.i = i; el.tabIndex = -1; el._key = JSON.stringify(it);
   const label = esc(sc(role.label || ""));
   el.innerHTML =
     '<div class="key"' + (label ? ' title="' + label + '"' : "") + '>' + (i + 1) + '</div><div class="content"><div class="tags">' +
@@ -780,9 +782,9 @@ function note(it){
     const orig = it.orig && it.text.indexOf(it.orig) < 0 ? '<div class="orig">' + esc(it.orig) + '</div>' : "";
     el.innerHTML = '<div class="lbl">' + ic(k === "photo" ? "image" : "message-square", "xs") + '<span>' +
       esc(sc(it.label || (k === "photo" ? "Фото" : "Он пишет"))) + '</span>' +
-      (it.mine ? '<button class="mine" title="Бот перепутал: это написала ты — пересчитать">' + ic("undo-2", "xs") + 'Это моё</button>' : "") +
+      (it.mine ? '<button class="mine" title="Бот перепутал: это твоё сообщение — пересчитать">' + ic("undo-2", "xs") + 'Это моё</button>' : "") +
       '</div><div class="txt">' + esc(k === "photo" ? clean(it.text).replace(/^на фото:\s*/, "") : it.text) + '</div>' + orig;
-    if (it.mine) el.querySelector(".mine").addEventListener("click", () => { send("action", {id: it.mine}); toast("Запомнила — пересчитываю", "ok"); });
+    if (it.mine) el.querySelector(".mine").addEventListener("click", () => { send("action", {id: it.mine}); toast("Запомнено — пересчитываю", "ok"); });
     return el;
   }
   const el = document.createElement("div");
@@ -793,22 +795,31 @@ function note(it){
 }
 function loader(text, n){
   const el = document.createElement("div"); el.className = "loading";
-  el.innerHTML = '<div class="lbl">' + ic("loader-circle", "sm spin") + esc(clean(text) || "Думаю…") + '</div>' +
+  el.innerHTML = '<div class="lbl">' + ic("loader-circle", "sm spin") + '<span class="ltxt">' + esc(clean(text) || "Думаю…") + '</span></div>' +
     '<div class="skel"></div>'.repeat(Math.max(0, Math.min(5, n == null ? 3 : n)));
   return el;
 }
 function renderBody(items){
-  const body = $("#body"), keepTop = body.scrollTop, prev = S.shown || 0; body.innerHTML = ""; S.variants = [];
+  const body = $("#body"), keepTop = body.scrollTop, prev = S.shown || 0; S.variants = [];
+  // ответ приходит кусочками: неизменившиеся карточки и строка «пишу…» остаются на месте, а не рисуются заново
+  const old = [...body.children], els = [];
   if (S.armed >= 0) { S.armed = -1; status(""); }  // предупреждение о старом варианте больше не актуально
   const nVar = items.filter(x => x.type === "variant").length;
   for (const it of items) {
-    if (it.type === "variant") { S.variants[it.i] = it; const c = card(it);
-      if (it.i >= prev) c.classList.add("enter");     // новые карточки появляются мягко, уже показанные — не мигают
-      body.appendChild(c); }
-    else if (it.type === "loader") body.appendChild(loader(it.text, it.skeletons != null ? it.skeletons : (nVar ? 0 : 3)));
-    else if (it.type === "pchips") body.appendChild(pchips(it));
-    else body.appendChild(note(it));
+    if (it.type === "variant") { S.variants[it.i] = it; const key = JSON.stringify(it);
+      let c = old.find(e => e._key === key && !e.classList.contains("editing"));
+      if (c) c.classList.remove("armed", "enter"); else { c = card(it);
+        if (it.i >= prev) c.classList.add("enter"); } // новые карточки появляются мягко, уже показанные — не мигают
+      els.push(c); }
+    else if (it.type === "loader") { const n = it.skeletons != null ? it.skeletons : (nVar ? 0 : 3);
+      const was = old.find(e => e.classList.contains("loading") && e.querySelectorAll(".skel").length === n);
+      if (was) was.querySelector(".ltxt").textContent = clean(it.text) || "Думаю…";
+      els.push(was || loader(it.text, n)); }
+    else if (it.type === "pchips") els.push(pchips(it));
+    else els.push(note(it));
   }
+  old.forEach(e => { if (!els.includes(e)) e.remove(); });
+  els.forEach((e, k) => { if (body.children[k] !== e) body.insertBefore(e, body.children[k] || null); });
   if (!items.length) body.innerHTML = '<div class="empty"><b>Пусто</b>Нажми «Ещё», чтобы получить новые варианты</div>';
   // новый ответ — к началу; ответ дописывается (или дописался перевод) — прокрутка остаётся, где была
   body.scrollTop = prev ? keepTop : 0;
@@ -872,12 +883,12 @@ function fitSize(){
   Array.from(main.children).forEach(c => { if (c !== body && c.offsetParent !== null) {
     const cs = getComputedStyle(c); h += c.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom); } });
   // по раскладке (offset*), а не по экрану: карточки и вид появляются с анимацией, её сдвиг не считаем
-  const bs = getComputedStyle(body), last = body.lastElementChild;
+  const bs = getComputedStyle(body), last = [...body.children].reverse().find(c => c.offsetHeight > 0);
   let inner = parseFloat(bs.paddingTop) + parseFloat(bs.paddingBottom);
   if (last) inner = last.offsetTop + last.offsetHeight - (last.offsetParent === body ? 0 : body.offsetTop) + parseFloat(bs.paddingBottom);
   h += Math.ceil(inner);
-  const cap = Math.max(200, (window.screen && screen.availHeight ? screen.availHeight : 900) - 60);
-  return Math.max(140, Math.min(Math.round(h), cap));
+  const cap = Math.max(200, (window.screen && screen.availHeight ? screen.availHeight : 900) - 8);
+  return Math.max(140, Math.min(Math.ceil(h), cap));
 }
 function fit(){
   clearTimeout(fit._t);
@@ -887,10 +898,17 @@ function fit(){
       if (S.fitMode === "compact") { S.fitMode = "normal"; S.fitH = 0; send("fit", {mode: "normal"}); }
       return;
     }
-    const h = fitSize(), first = S.fitMode !== "compact";
-    if (first || Math.abs(h - (S.fitH || 0)) > 3) {
+    const h = fitSize(), first = S.fitMode !== "compact", last = S.fitH || 0, now = Date.now();
+    // пока ответ пишется, окно только растёт — не сжимается и не прыгает на каждом варианте
+    if (!first && h < last && $("#body .loading")) return;
+    if (first || Math.abs(h - last) > 3) {
+      // предохранитель: туда-сюда за секунду — остаёмся на большей высоте
+      const b = fit._prev;
+      if (!first && b && Math.abs(b.h - h) <= 3 && now - b.t < 1000 && h < last) return;
+      fit._prev = {h: last, t: now};
       S.fitMode = "compact"; S.fitH = h;
-      send("fit", first ? {mode: "compact", w: (S.win && S.win.compact_width) || 400, h: h} : {mode: "compact", h: h});
+      send("fit", Object.assign({mode: "compact", h: h, dpr: window.devicePixelRatio || 1},
+        first ? {w: (S.win && S.win.compact_width) || 400} : {}));
     }
   }, 40);
 }
@@ -898,7 +916,10 @@ function fit(){
 new MutationObserver(() => { if (document.body.classList.contains("compact")) fit(); })
   .observe($("#viewMain"), {childList: true, subtree: true, characterData: true, attributes: true,
     attributeFilter: ["class", "hidden", "style"]});
-window.addEventListener("resize", () => { if (document.body.classList.contains("compact")) fit(); });
+// от высоты окна раскладка не зависит: подгоняем заново, только если сменилась ШИРИНА (иначе — замкнутый круг)
+let fitW = window.innerWidth;
+window.addEventListener("resize", () => { if (window.innerWidth === fitW) return; fitW = window.innerWidth;
+  if (document.body.classList.contains("compact")) fit(); });
 // ---------------- рассылка ----------------
 // фото уменьшаем прямо здесь (телефонное фото 4000 px не гоняем через мост целиком)
 function castImage(file){
