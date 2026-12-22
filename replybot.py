@@ -61,7 +61,7 @@ except Exception:
     user32 = None
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-APP_VERSION = "7.0.2"     # номер СБОРКИ для обновлений — только растёт (боты 6.x сравнивают именно его)
+APP_VERSION = "7.0.3"     # номер СБОРКИ для обновлений — только растёт (боты 6.x сравнивают именно его)
 
 
 def display_ver(v):
@@ -78,6 +78,8 @@ def display_ver(v):
 APP_DISPLAY = display_ver(APP_VERSION)   # «1.0.0» — в окне, меню, логах
 # история обновлений (Настройки → «Обновления») — новые сверху, по строчке
 CHANGELOG = [
+    ("1.0.3", "Настройки → «Расходы»: сегодня, сеанс, 7 дней и всё время с полосками; баланс Venice и лимит ключа "
+              "OpenRouter; лимит в день с предупреждением"),
     ("1.0.2", "Русский текст на скринах читается; видно сообщение из одних эмодзи; ник без шапки и короткие ники; "
               "продажа мягче, без «rn»"),
     ("1.0.1", "Цена в твоём сообщении («…for extra 333 tks») больше не считается его чаевыми; клик по «типал» убирает ошибочную отметку"),
@@ -3165,6 +3167,156 @@ def usage_usd(model, usage):
     return ((usage.get("prompt_tokens") or 0) * pin + (usage.get("completion_tokens") or 0) * (pout or 0)) / 1e6
 
 
+# ---------------- расходы: сеанс / сегодня / 7 дней / всё время (Настройки → «Расходы») ----------------
+USAGE_PATH = os.path.join(BASE, "usage_log.json")
+SESSION_START = time.time()
+_usage = {"data": None, "lock": threading.Lock(), "keys": {}, "keys_t": 0.0, "keys_busy": False, "warned": "", "hdr": {}}
+
+
+def _usage_load():
+    if _usage["data"] is None:
+        try:
+            with open(USAGE_PATH, encoding="utf-8") as f:
+                d = json.load(f)
+            if not isinstance(d.get("days"), dict):
+                raise ValueError
+        except Exception:
+            d = {"days": {}, "total_usd": 0.0, "total_n": 0, "since": time.strftime("%d.%m.%Y")}
+        _usage["data"] = d
+    return _usage["data"]
+
+
+def usage_add(cost):
+    """Каждый платный запрос — в журнал по дням (usage_log.json рядом с ботом)."""
+    day = time.strftime("%Y-%m-%d")
+    with _usage["lock"]:
+        d = _usage_load()
+        rec = d["days"].setdefault(day, {"usd": 0.0, "n": 0})
+        rec["usd"] = round(rec["usd"] + float(cost or 0), 6)
+        rec["n"] += 1
+        d["total_usd"] = round(float(d.get("total_usd", 0)) + float(cost or 0), 6)
+        d["total_n"] = int(d.get("total_n", 0)) + 1
+        for k in sorted(d["days"])[:-400]:
+            del d["days"][k]
+        try:
+            with open(USAGE_PATH + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(d, f, ensure_ascii=False)
+            os.replace(USAGE_PATH + ".tmp", USAGE_PATH)
+        except Exception as e:
+            print(f"[расходы] не сохранилось: {e}")
+        return rec["usd"]
+
+
+def _days_sum(d, n):
+    days = [time.strftime("%Y-%m-%d", time.localtime(time.time() - 86400 * i)) for i in range(n)]
+    recs = [d["days"].get(x) or {} for x in days]
+    return {"usd": round(sum(r.get("usd", 0) for r in recs), 6), "n": sum(r.get("n", 0) for r in recs)}
+
+
+def usage_payload(cfg=None):
+    cfg = cfg or load_cfg()
+    with _usage["lock"]:
+        d = _usage_load()
+        today, week = _days_sum(d, 1), _days_sum(d, 7)
+        total = {"usd": float(d.get("total_usd", 0)), "n": int(d.get("total_n", 0)), "since": d.get("since", "")}
+    with _stats_lock:
+        sess = {"usd": float(stats["spent"]), "n": int(stats["requests"]),
+                "since": time.strftime("%H:%M", time.localtime(SESSION_START))}
+    try:
+        budget = max(0.0, float(cfg.get("budget_day", 1.0) or 0))
+    except (TypeError, ValueError):
+        budget = 1.0
+    keys = {p: dict(v) for p, v in _usage["keys"].items() if provider_key(cfg, p)}
+    hdr = _usage.get("hdr") or {}
+    if provider_key(cfg, "venice"):
+        v = keys.get("venice") or {}
+        if hdr and (hdr.get("t", 0) >= _usage["keys_t"] or (v.get("usd") is None and v.get("diem") is None)):
+            v = {"usd": hdr.get("usd"), "diem": hdr.get("diem"), "epoch": v.get("epoch", "")}
+        keys["venice"] = v
+    return {"op": "usage", "session": sess, "today": today, "week": week, "total": total, "budget": budget,
+            "keys": keys, "keys_loading": _usage["keys_busy"]}
+
+
+def _usage_fetch_keys(cfg):
+    """Что знает сам сервис по ключу: Venice — остаток на балансе (USD / DIEM), OpenRouter — траты за день,
+    неделю, месяц и лимит ключа."""
+    out = {}
+    px = resolve_proxy(cfg)
+    prox = {"http": px, "https": px} if px else None
+    for prov in ("venice", "openrouter"):
+        key = provider_key(cfg, prov)
+        if not key:
+            continue
+        base = PROVIDERS[prov]["base_url"]
+        try:
+            if prov == "venice":
+                r = _session.get(base + "/api_keys/rate_limits", headers={"Authorization": f"Bearer {key}"},
+                                 timeout=10, proxies=prox)
+                if r.status_code in (401, 403):     # обычный ключ (не Admin): баланс придёт с первым ответом
+                    out[prov] = {"error": "баланс покажу после первого ответа"}
+                    continue
+                r.raise_for_status()
+                dd = (r.json() or {}).get("data") or {}
+                b = {str(k).upper(): v for k, v in (dd.get("balances") or {}).items()}
+                out[prov] = {"usd": b.get("USD"), "diem": b.get("DIEM"), "epoch": dd.get("nextEpochBegins") or ""}
+            else:
+                r = _session.get(base + "/key", headers={"Authorization": f"Bearer {key}"}, timeout=10, proxies=prox)
+                if r.status_code in (401, 403):
+                    out[prov] = {"error": "ключ не подошёл"}
+                    continue
+                r.raise_for_status()
+                dd = (r.json() or {}).get("data") or {}
+                out[prov] = {k: dd.get(k) for k in ("usage", "usage_daily", "usage_weekly", "usage_monthly",
+                                                     "limit", "limit_remaining", "limit_reset")}
+        except Exception as e:
+            out[prov] = {"error": f"не ответил ({type(e).__name__})"}
+    return out
+
+
+def note_balance(r):
+    """Venice присылает остаток баланса в заголовках каждого ответа (x-venice-balance-usd / -diem) —
+    так баланс виден и с обычным ключом, без прав Admin."""
+    try:
+        h = r.headers
+        usd, diem = h.get("x-venice-balance-usd"), h.get("x-venice-balance-diem")
+        if usd is None and diem is None:
+            return
+        _usage["hdr"] = {"usd": float(usd) if usd not in (None, "") else None,
+                         "diem": float(diem) if diem not in (None, "") else None, "t": time.time()}
+    except Exception:
+        pass
+
+
+def usage_keys_async(done=None, force=False):
+    """Спросить сервисы по ключу (не чаще раза в минуту)."""
+    if _usage["keys_busy"] or (not force and time.time() - _usage["keys_t"] < 60):
+        return False
+    _usage["keys_busy"] = True
+
+    def work():
+        try:
+            _usage["keys"] = _usage_fetch_keys(load_cfg())
+            _usage["keys_t"] = time.time()
+        finally:
+            _usage["keys_busy"] = False
+            if done:
+                done()
+    threading.Thread(target=work, daemon=True).start()
+    return True
+
+
+def set_budget(msg):
+    v = str(msg.get("budget", "")).replace(",", ".").replace("$", "").strip()
+    try:
+        b = max(0.0, min(1000.0, float(v))) if v else 0.0
+    except ValueError:
+        return usage_payload()
+    save_cfg({"budget_day": round(b, 2)})
+    _usage["warned"] = ""
+    print(f"[расходы] лимит в день: {money(b) if b else 'нет'}")
+    return usage_payload()
+
+
 def record_usage(model, usage, kind="text"):
     """Копим реальный расход за сессию. Для оценки цены ответа запоминаем токены только обычных ответов."""
     if not isinstance(usage, dict):
@@ -3179,6 +3331,15 @@ def record_usage(model, usage, kind="text"):
         if cost is not None:
             stats["spent"] += cost
             stats["last_cost"] = cost
+    today = usage_add(cost or 0)
+    try:
+        budget = float(load_cfg().get("budget_day", 1.0) or 0)
+    except Exception:
+        budget = 0
+    day = time.strftime("%Y-%m-%d")
+    if budget > 0 and today >= budget and _usage["warned"] != day:
+        _usage["warned"] = day
+        events.put(("budget", 0, {"today": today, "budget": budget}))
     events.put(("cost", 0, dict(stats)))
 
 
@@ -3318,6 +3479,7 @@ def _stream_once(cfg, model, prompt, px, n, tries=2, stop=None, img=None, prompt
             with _session.post(url, headers=headers, json=_chat_body(cfg, model, messages, True),
                                stream=True, timeout=(6, int(cfg.get("timeout", 45))),
                                proxies={"http": px, "https": px} if px else None) as r:
+                note_balance(r)
                 if r.status_code >= 400:
                     body = r.text[:400]
                     if _maybe_downgrade(model, r.status_code, body):
@@ -4186,6 +4348,7 @@ def llm_translate(texts, tl, cfg):
         px = resolve_proxy(cfg)
         r = _session.post(url, headers=headers, json=body, timeout=20,
                           proxies={"http": px, "https": px} if px else None)
+        note_balance(r)
         if r.status_code != 200:
             continue
         js = r.json()
@@ -4306,6 +4469,7 @@ def make_broadcast(cfg=None, img=None, topic="", n=3):
             except requests.RequestException as e:
                 last = f"{provider_label(model)}: нет связи ({type(e).__name__})"
                 break
+            note_balance(r)
             if r.status_code != 200:
                 last = f"{provider_label(model)}: ошибка {r.status_code}"
                 if with_img and r.status_code in (400, 404, 415, 422):
@@ -4718,6 +4882,7 @@ def describe_photo_one(cfg, model, img_b64, timeout=None):
                 time.sleep(0.6)
                 continue
             raise
+        note_balance(r)
         if r.status_code == 200 or not _maybe_downgrade(model, r.status_code, r.text):
             break
     if r.status_code != 200:
@@ -5568,6 +5733,13 @@ class App:
     def on_web(self, msg):
         pass  # обработчик веб-интерфейса (WebApp)
 
+    def on_usage(self):
+        if getattr(self, "web_ok", False):
+            self.web_send(usage_payload())
+
+    def on_budget(self, d):
+        self.on_warn(f"сегодня потрачено {money(d['today'])} — это больше твоего лимита {money(d['budget'])} в день")
+
     def on_mtest(self, res):
         self.flash_status(f"🧪 {res['id']}: {res['why']} ({res['secs']} с)")
 
@@ -5786,6 +5958,10 @@ class App:
                     self.on_mtest(payload)
                 elif kind == "catalog":
                     self._mp_fill(payload)
+                elif kind == "usage":
+                    self.on_usage()
+                elif kind == "budget":
+                    self.on_budget(payload)
                 elif kind == "bc":
                     self.on_bc(payload)
                 elif kind == "upd":
@@ -7504,6 +7680,12 @@ class WebApp(App):
                 self.web_send({"op": "toast", "tone": "ok", "text": f"{nick}: отметка «типал» убрана"})
         elif op in ("upd_go", "upd_install", "upd_check"):
             self.update_now()
+        elif op == "usage_get":
+            self.web_send(usage_payload())
+            if usage_keys_async(lambda: events.put(("usage", 0, None)), force=bool(msg.get("force"))):
+                self.web_send(usage_payload())
+        elif op == "budget_set":
+            self.web_send(set_budget(msg))
         elif op == "nicks_set":
             self.web_send(set_nicks(msg))
             self.flash_status("Ники сохранены")
@@ -7642,6 +7824,8 @@ class WebApp(App):
         if self.web_ok and getattr(self, "_chips", None):
             self._chips["cost"] = self._cost_txt
             self.web_send(self._chips)
+        if self.web_ok:
+            self.web_send(usage_payload())
 
     def _ocr_msg(self):
         st = _ocr_install["state"]
@@ -7679,6 +7863,8 @@ class WebApp(App):
         self.web_send(menu_payload())
         self.web_send(nicks_payload())
         self.web_send(update_payload())
+        usage_keys_async(lambda: events.put(("usage", 0, None)))
+        self.web_send(usage_payload())
         self.web_send(dict(self._mp_tabs(None), op="catalog", current=self._mp_current(), loading=True))
 
         def load():

@@ -5,6 +5,7 @@ tessdata/
 my_messages.json
 my_nicks.json
 model_stats.json
+usage_log.json
 model_lab/photos/*
 !model_lab/photos/README_photos.txt
 model_lab/results/*

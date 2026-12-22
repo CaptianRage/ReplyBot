@@ -249,6 +249,32 @@ kbd{font:500 11px/1 var(--mono);padding:2px 5px;border-radius:4px;border:1px sol
 .upd .hint{font-size:11.5px;color:var(--text-3);margin-top:6px;line-height:1.45}
 .upd .hint a{color:var(--accent);text-decoration:none} .upd .hint a:hover{text-decoration:underline}
 .upd .chk{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-2);margin-top:8px;cursor:pointer}
+.use .urows{margin-top:6px;display:grid;grid-template-columns:minmax(150px,40%) 1fr auto}
+.use .urow{display:contents}
+.use .urow > *{padding:9px 0;border-top:1px solid var(--border);min-width:0}
+.use .urow:first-child > *{border-top:none}
+.use .ucell{display:flex;align-items:center;padding:9px 14px}
+.use .ul b{display:block;font-size:12.5px;font-weight:600;color:var(--text)}
+.use .ul span,.use .ur span{display:block;font-size:11px;color:var(--text-3);margin-top:2px;line-height:1.35}
+.use .ur span{white-space:nowrap}
+.use .ur{text-align:right;font-size:12.5px;color:var(--text-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.use .ur b{font-weight:600;color:var(--text)}
+.use .ubar{flex:1;height:4px;border-radius:2px;background:var(--surface-3);overflow:hidden}
+.use .ubar i{display:block;height:100%;border-radius:2px;background:var(--blue);transition:width .3s}
+.use .ubar.warm i{background:var(--amber)} .use .ubar.hot i{background:var(--red)}
+.use .ubar.none{background:transparent}
+.use .usect{grid-column:1/-1;font-size:11px;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em;
+  padding:12px 0 2px;border-top:1px solid var(--border)}
+.use .usect + .urow > *{border-top:none}
+.use .uerr{color:var(--amber)!important}
+.use .ubud{display:flex;align-items:center;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);
+  font-size:12.5px;color:var(--text-2)}
+.use .ubud label{display:flex;align-items:center;gap:4px;padding:0 8px;border-radius:var(--r-sm);border:1px solid var(--border-2);
+  background:var(--bg);color:var(--text-3)}
+.use .ubud label:focus-within{border-color:var(--text-3)}
+.use .ubud input{width:52px;padding:5px 0;border:none;background:transparent;color:var(--text);font:inherit;font-size:12.5px;
+  outline:none;font-variant-numeric:tabular-nums}
+.use .ubud .hint{margin:0;font-size:11.5px;color:var(--text-3);flex:1;min-width:0}
 .nicks .nrow{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12.5px;color:var(--text-2)}
 .nicks .nrow span{width:74px;flex:none}
 .nicks .nrow input{flex:1;min-width:0;padding:6px 9px;border-radius:var(--r-sm);border:1px solid var(--border-2);background:var(--bg);
@@ -395,6 +421,7 @@ kbd{font:500 11px/1 var(--mono);padding:2px 5px;border-radius:4px;border:1px sol
 <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/> <path d="M20 2v4"/> <path d="M22 4h-4"/> <circle cx="4" cy="20" r="2"/></symbol>
 <symbol id="i-message-circle-question" viewBox="0 0 24 24"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/> <path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5"/> <path d="M12 17h.01"/></symbol>
 <symbol id="i-user-round" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/> <path d="M20 21a8 8 0 0 0-16 0"/></symbol>
+<symbol id="i-wallet" viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></symbol>
 <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"/></symbol>
 <symbol id="i-refresh-cw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/> <path d="M21 3v5h-5"/> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/> <path d="M8 16H3v5"/></symbol>
 <symbol id="i-zap" viewBox="0 0 24 24"><path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z"/></symbol>
@@ -917,7 +944,98 @@ function renderNicks(){
   const nb = nickBlock();
   if (old) old.replaceWith(nb);
   else { const m = $("#menuBlock") || $("#winset"); if (m) m.after(nb); else $("#mlist").prepend(nb); }
-  const ub = $("#updBlock"); if (ub && ub.previousElementSibling !== nb) nb.after(ub);
+  fixOrder();
+}
+// «Расходы»: как панель лимитов — сегодня / сеанс / 7 дней / всё время + что знает сервис по ключу
+function usd(x){ x = +x || 0; const d = x < 0.01 ? 4 : x < 1 ? 3 : 2; return "$" + x.toFixed(d); }
+function plural(n, a, b, c){ n = Math.abs(n) % 100; const m = n % 10;
+  return n > 10 && n < 20 ? c : m === 1 ? a : m >= 2 && m <= 4 ? b : c; }
+function reqs(n){ n = +n || 0; return n.toLocaleString("ru-RU") + " " + plural(n, "запрос", "запроса", "запросов"); }
+function whenTxt(iso){
+  const d = new Date(iso); if (isNaN(d)) return "";
+  const hm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  const now = new Date(), tom = new Date(now); tom.setDate(now.getDate() + 1);
+  if (d.toDateString() === now.toDateString()) return "в " + hm;
+  if (d.toDateString() === tom.toDateString()) return "завтра в " + hm;
+  return d.toLocaleDateString("ru-RU", {day: "2-digit", month: "2-digit"}) + " в " + hm;
+}
+function urow(label, sub, frac, right, rsub, errSub){
+  if (sub && !errSub) sub = sub.split(" · ").map(x => x.replace(/ /g, "\u00a0")).join(" · ");  // переносим только целыми кусками
+  let bar = '<div class="ubar none"></div>';
+  if (frac !== null && frac !== undefined && isFinite(frac)) {
+    const p = Math.max(0, Math.min(1, frac)), cls = p >= 0.95 ? " hot" : p >= 0.75 ? " warm" : "";
+    bar = '<div class="ubar' + cls + '"><i style="width:' + (p > 0 && p < 0.015 ? 1.5 : p * 100).toFixed(1) + '%"></i></div>';
+  }
+  return '<div class="urow"><div class="ul"><b>' + esc(label) + '</b>' + (sub ? '<span' + (errSub ? ' class="uerr"' : "") + '>' +
+    esc(sub) + '</span>' : "") + '</div><div class="ucell">' + bar + '</div><div class="ur">' + right + (rsub ? '<span>' + esc(rsub) + '</span>' : "") +
+    '</div></div>';
+}
+function useBlock(){
+  const u = S.usage || {}, b = +u.budget || 0;
+  const t = u.today || {}, se = u.session || {}, w = u.week || {}, all = u.total || {};
+  const pct = v => b > 0 ? Math.round(v / b * 100) + "% из " + usd(b) : "";
+  const el = document.createElement("div"); el.className = "box use"; el.id = "useBlock";
+  let h = '<div class="phd">' + ic("wallet", "sm") + '<b>Расходы</b></div><div class="urows">' +
+    urow("Сегодня", reqs(t.n) + " · обнулится в 00:00", b > 0 ? (t.usd || 0) / b : null, "<b>" + usd(t.usd) + "</b>", pct(t.usd || 0)) +
+    urow("Сеанс", "с " + (se.since || "") + " · " + reqs(se.n), b > 0 ? (se.usd || 0) / b : null, "<b>" + usd(se.usd) + "</b>",
+      b > 0 ? Math.round((se.usd || 0) / b * 100) + "% лимита" : "") +
+    urow("7 дней", reqs(w.n), b > 0 ? (w.usd || 0) / (b * 7) : null, "<b>" + usd(w.usd) + "</b>",
+      "≈ " + usd((w.usd || 0) / 7) + " в день") +
+    urow("За всё время", (all.since ? "с " + all.since + " · " : "") + reqs(all.n), null, "<b>" + usd(all.usd) + "</b>",
+      all.n ? "≈ " + usd(all.usd / all.n) + " за запрос" : "");
+  const k = u.keys || {}, avg = (w.n ? w.usd / w.n : all.n ? all.usd / all.n : 0);
+  if (k.venice || k.openrouter) {
+    h += '<div class="usect">По ключу — данные сервиса</div>';
+    if (k.venice) {
+      const v = k.venice, has = v.usd !== null && v.usd !== undefined || v.diem !== null && v.diem !== undefined;
+      if (!has) h += urow("Venice", v.error || (u.keys_loading ? "спрашиваю…" : "баланс покажу после первого ответа"),
+        null, '<b>—</b>', "", !!v.error && !/первого ответа/.test(v.error));
+      else {
+        const usdv = +v.usd || 0, diem = +v.diem || 0, main = usdv > 0 || !diem ? usd(usdv) : diem.toFixed(2) + " DIEM";
+        const left = avg > 0 && usdv > 0 ? "≈ " + reqs(Math.floor(usdv / avg)) : "";
+        const sub = [left ? "остаток · хватит на" : "остаток на балансе"].concat(diem && usdv > 0 ? ["DIEM " + diem.toFixed(2)] : [])
+          .concat(v.epoch && whenTxt(v.epoch) ? ["DIEM обновится " + whenTxt(v.epoch)] : []).join(" · ");
+        h += urow("Venice", sub, null, "<b>" + main + "</b>", left);
+      }
+    }
+    if (k.openrouter) {
+      const o = k.openrouter;
+      if (o.error) h += urow("OpenRouter", o.error, null, "<b>—</b>", "", true);
+      else {
+        const per = {daily: "сброс каждый день", weekly: "сброс каждую неделю", monthly: "сброс раз в месяц"}[o.limit_reset]
+          || "без сброса";
+        h += urow("OpenRouter", "сегодня " + usd(o.usage_daily) + " · месяц " + usd(o.usage_monthly), null,
+          "<b>" + usd(o.usage) + "</b>", "всего по ключу");
+        if (+o.limit > 0) {
+          const used = Math.max(0, +o.limit - (+o.limit_remaining || 0));
+          h += urow("Лимит ключа", per, used / +o.limit, "<b>" + usd(used) + "</b> из " + usd(o.limit),
+            "осталось " + usd(o.limit_remaining));
+        }
+      }
+    }
+  }
+  h += '</div><div class="ubud"><span>Лимит в день</span><label>$<input id="uBud" inputmode="decimal" maxlength="7" autocomplete="off"></label>' +
+    '<span class="hint">больше — предупредит · 0 — выкл.</span></div>';
+  el.innerHTML = h;
+  const inp = el.querySelector("#uBud"); inp.value = b ? String(b) : "0"; S.budKey = inp.value;
+  const save = () => { const v = inp.value.trim().replace(",", "."); if (v === S.budKey) return; S.budKey = v; send("budget_set", {budget: v}); };
+  inp.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); save(); inp.blur(); } });
+  inp.addEventListener("change", save);
+  return el;
+}
+function fixOrder(){
+  const list = $("#mlist"); if (!list) return; let prev = null;
+  ["winset", "menuBlock", "nickBlock", "updBlock", "useBlock"].forEach(id => { const e = document.getElementById(id); if (!e) return;
+    if (prev ? prev.nextElementSibling !== e : list.firstElementChild !== e) { if (prev) prev.after(e); else list.prepend(e); }
+    prev = e; });
+}
+function renderUse(){
+  if (!S.usage) return;
+  const old = $("#useBlock");
+  if (old && old.contains(document.activeElement)) return;     // меняешь лимит — не перебиваем
+  const nb = useBlock();
+  if (old) old.replaceWith(nb); else $("#mlist").prepend(nb);
+  fixOrder();
 }
 // «Обновления»: одна кнопка — проверить и, если есть новая версия, сразу поставить
 function updBlock(){
@@ -948,6 +1066,7 @@ function renderUpd(){
   const nb = updBlock();
   if (old) old.replaceWith(nb);
   else { const a = $("#nickBlock") || $("#menuBlock") || $("#winset"); if (a) a.after(nb); else $("#mlist").prepend(nb); }
+  fixOrder();
 }
 function renderUpdBar(){
   const u = S.upd || {}, bar = $("#updbar");
@@ -966,8 +1085,7 @@ function renderMenu(){
   const typing = old && document.activeElement && document.activeElement.id === "mAdd" ? old.querySelector("#mAdd").value : null;
   if (old) old.replaceWith(nb); else { const w = $("#winset"); if (w) w.after(nb); else $("#mlist").prepend(nb); }
   if (typing !== null) { const i = nb.querySelector("#mAdd"); i.value = typing; i.focus(); }
-  const nk = $("#nickBlock"); if (nk && nk.previousElementSibling !== nb) nb.after(nk);
-  const ub = $("#updBlock"), last = nk || nb; if (ub && ub.previousElementSibling !== last) last.after(ub);
+  fixOrder();
 }
 // плашка мембера: ник виден на снимке — бот помнит, что было раньше; карандаш — твоя заметка
 function renderMember(m){
@@ -1046,11 +1164,13 @@ function renderModels(){
   const scr = [list, list.parentElement, $("#viewModels")].filter(Boolean), tops = scr.map(e => e.scrollTop);
   // блок «Окно» не пересоздаём: иначе ползунок, который сейчас тянут, «отпускался» посреди движения
   const wb = $("#winset");
-  Array.from(list.children).forEach(c => { if (c !== wb && !["menuBlock", "nickBlock", "updBlock"].includes(c.id)) c.remove(); });
+  Array.from(list.children).forEach(c => { if (c !== wb && !["menuBlock", "nickBlock", "updBlock", "useBlock"].includes(c.id)) c.remove(); });
   if (!wb) list.prepend(winBlock()); else syncWin();
   if (!$("#menuBlock")) renderMenu();
   if (!$("#nickBlock")) renderNicks();
   if (!$("#updBlock")) renderUpd();
+  if (!$("#useBlock")) renderUse();
+  fixOrder();
   renderCurrent();
   const chosen = new Set(S.current.ids || []);
   list.insertAdjacentHTML("beforeend", '<div class="sect">Модели и ключи</div>');
@@ -1099,6 +1219,7 @@ window.RB = {
       case "menu": S.menu = m; renderMenu(); if (m.notice) toast(m.notice, "warn"); break;
       case "nicks": S.nicks = m; renderNicks(); break;
       case "update": S.upd = m; renderUpd(); renderUpdBar(); break;
+      case "usage": S.usage = m; renderUse(); break;
       case "upd_focus": { const b = $("#updBlock"); if (b) b.scrollIntoView({block: "center", behavior: "smooth"}); break; }
       case "bc_result": castResult(m); break;
       case "bc_photo": castPhoto(m.img || ""); break;
