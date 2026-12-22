@@ -187,6 +187,15 @@ kbd{font:500 11px/1 var(--mono);padding:2px 5px;border-radius:4px;border:1px sol
 .field.with-note .apply{display:inline-flex}
 .field.with-note input{padding-right:118px}
 /* Extra: доплата за желание в привате */
+.who{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 12px 8px;font-size:11.5px;color:var(--text-3)}
+.who[hidden]{display:none} body.compact .who{display:none}
+.who button{height:24px;padding:0 9px;border-radius:999px;border:1px solid var(--border-2);background:var(--surface);color:var(--text-2);font-size:11.5px;
+  max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who button:hover{border-color:var(--accent);color:var(--text)}
+#mKind{height:22px;margin-left:auto;border-radius:var(--r-sm);border:1px solid var(--border-2);background:var(--surface-2);color:var(--text-2);font:11.5px var(--font);outline:none;max-width:130px}
+#mKind.set{color:var(--accent);border-color:var(--accent-line)}
+.note .mine{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--text-2);text-decoration:underline;text-underline-offset:2px}
+.note .mine:hover{color:var(--text)}
 .xrow{display:flex;align-items:center;gap:6px;padding:7px 8px;border-radius:var(--r);border:1px solid color-mix(in srgb,var(--amber) 45%,transparent);
   background:var(--amber-soft);font-size:12.5px;color:var(--amber)}
 .xrow[hidden]{display:none}
@@ -583,6 +592,7 @@ body.compact [data-tip].tip-r:hover::after{left:auto;right:0;transform:none}
     <div class="updbar" id="updbar" hidden></div>
     <div class="status" id="status"></div>
     <div class="member" id="member" hidden></div>
+    <div class="who" id="who" hidden></div>
     <main class="body" id="body">
       <div class="empty"><div class="eic"><svg class="ic"><use href="#i-mouse-pointer-click"/></svg></div>
         <b>Готов к работе</b>
@@ -819,6 +829,12 @@ function note(it){
   el.className = "note " + k + (it.action ? " clickable" : "");
   el.innerHTML = ic(NOTE_IC[k] || "info", "sm") + '<span>' + esc(clean(it.text)) + '</span>';
   if (it.action) el.addEventListener("click", () => send("action", {id: it.action}));
+  if (k === "bait" && it.mine) {
+    const b = document.createElement("button"); b.className = "mine"; b.title = "Бот перепутал: последнее сообщение — его, а не твоё";
+    b.innerHTML = ic("undo-2", "xs") + "Это он написал";
+    b.addEventListener("click", e => { e.stopPropagation(); send("action", {id: it.mine}); toast("Понял — отвечаю на его сообщение", "ok"); });
+    el.appendChild(b);
+  }
   return el;
 }
 function loader(text, n){
@@ -1399,18 +1415,32 @@ function renderMember(m){
   else if (m.tipped) bits.push('<span class="tip" id="mTip"' + tipT + '>· типал</span>');
   if ((m.asked_no || []).length) bits.push('<span class="no">· просил: ' + esc(m.asked_no.join(", ")) + '</span>');
   if ((m.wants || []).length) bits.push('<span class="dim" title="' + esc(m.wants.join("\n")) + '">· хотел: ' + esc(m.wants[0]) + '</span>');
-  el.innerHTML = '<div class="mh">' + ic("user-round", "sm") + bits.join(" ") + '</div>' +
+  const auto = (m.auto || [])[0], nm = Object.fromEntries(m.kinds || []);
+  const kind = (m.kinds || []).length ? '<select id="mKind"' + (m.kind || auto ? ' class="set"' : "") + ' title="Какой он — под это бот подстраивает ответы">' +
+    '<option value="">' + (auto && !m.kind ? esc(nm[auto]) + " (сам понял)" : "тип: авто") + '</option>' +
+    m.kinds.map(x => '<option value="' + esc(x[0]) + '"' + (x[0] === m.kind ? " selected" : "") + '>' + esc(x[1]) + '</option>').join("") + '</select>' : "";
+  if (m.about) bits.push('<span class="dim" title="' + esc(m.about) + '">· помню: ' + esc(m.about.length > 34 ? m.about.slice(0, 33) + "…" : m.about) + '</span>');
+  el.innerHTML = '<div class="mh">' + ic("user-round", "sm") + bits.join(" ") + kind + '</div>' +
     '<div class="mn">' + (m.note ? '<span>' + esc(m.note) + '</span>' : '<span class="ph">Заметка о нём — бот учтёт в ответах</span>') +
     '<button id="mEdit" title="Заметка о нём">' + ic("pencil", "sm") + '</button></div>';
   el.hidden = false;
   $("#mEdit").onclick = editMemberNote;
+  const ks = $("#mKind"); if (ks) ks.onchange = () => send("member_kind", {nick: m.nick, kind: ks.value});
   const tp = $("#mTip");
   if (tp) tp.onclick = () => { tp.style.opacity = ".4"; send("member_tip_clear", {nick: m.nick}); };
+}
+// «Кто это?» — по мелкому снимку не понять, чья это переписка: выбери, и бот вспомнит, о чём вы говорили
+function renderWho(m){
+  const el = $("#who"), items = (m && m.items) || []; el.hidden = !items.length; el.innerHTML = "";
+  if (!items.length) return;
+  el.insertAdjacentHTML("beforeend", "<span>Кто это?</span>");
+  items.forEach(x => { const b = document.createElement("button"); b.textContent = x.label; b.title = x.title || "";
+    b.onclick = () => { el.hidden = true; send("who_set", {id: x.id}); }; el.appendChild(b); });
 }
 function editMemberNote(){
   const m = S.member; if (!m) return;
   const row = $("#member .mn");
-  row.innerHTML = '<input id="mNote" maxlength="300" placeholder="Например: любит команды, просил пук — отказ">' +
+  row.innerHTML = '<input id="mNote" maxlength="300" placeholder="Например: куколд, любит голубые трусики; строитель">' +
     '<button id="mSave" title="Сохранить (Enter)">' + ic("check", "sm") + '</button>';
   const i = $("#mNote"); i.value = m.note || ""; i.focus(); send("edit_focus", {value: true});
   const done = save => { send("edit_focus", {value: false});
@@ -1534,6 +1564,7 @@ window.RB = {
       case "bc_result": castResult(m); break;
       case "bc_photo": castPhoto(m.img || ""); break;
       case "member": renderMember(m); break;
+      case "who": renderWho(m); break;
       case "catalog": S.providers = m.providers || S.providers; S.current = m.current || S.current; renderModels();
         $("#mfoot").textContent = clean(m.error ? m.error : m.lab
           ? "Оценки моделей — по тесту model_lab от " + m.lab + ". Повторить: model_lab\\run_tests.bat"
