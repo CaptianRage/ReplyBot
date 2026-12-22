@@ -61,7 +61,7 @@ except Exception:
     user32 = None
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-APP_VERSION = "7.0.3"     # номер СБОРКИ для обновлений — только растёт (боты 6.x сравнивают именно его)
+APP_VERSION = "7.0.4"     # номер СБОРКИ для обновлений — только растёт (боты 6.x сравнивают именно его)
 
 
 def display_ver(v):
@@ -78,6 +78,8 @@ def display_ver(v):
 APP_DISPLAY = display_ver(APP_VERSION)   # «1.0.0» — в окне, меню, логах
 # история обновлений (Настройки → «Обновления») — новые сверху, по строчке
 CHANGELOG = [
+    ("1.0.4", "Минималистичный вид: только ответы и маленькие кнопки с подсказками, окно по размеру ответов "
+              "(Настройки → «Окно», трей, ПКМ по кружку)"),
     ("1.0.3", "Настройки → «Расходы»: сегодня, сеанс, 7 дней и всё время с полосками; баланс Venice и лимит ключа "
               "OpenRouter; лимит в день с предупреждением"),
     ("1.0.2", "Русский текст на скринах читается; видно сообщение из одних эмодзи; ник без шапки и короткие ники; "
@@ -5211,6 +5213,8 @@ class OrbMenu:
         self.item("copy", MUTED, "Скопировать 1-й вариант", "без печати", app.copy_first)
         self.section("НАСТРОЙКИ")
         self.item("gear", MUTED, "Настройки", "модели, ключи, окно", app.open_models)
+        self.item("chat", MUTED, "Минималистичный вид", "вкл" if load_cfg().get("win_compact") else "выкл",
+                  app.toggle_compact)
         self.item("doc", MUTED, "Журнал ответов", "прислать на проверку", app.open_reply_log)
         self.item("doc", MUTED, "Заметки о мемберах", "кто что просил, кто типал", app.open_members)
         self.item("doc", MUTED, "Открыть лог", "технический", app.open_log)
@@ -5294,8 +5298,13 @@ def win_opts(cfg=None):
             return round(min(1.0, max(0.3, float(v))), 2)
         except (TypeError, ValueError):
             return d
+    try:
+        cw = int(min(700, max(320, float(cfg.get("win_compact_width", 400)))))
+    except (TypeError, ValueError):
+        cw = 400
     return {"on_top": bool(cfg.get("win_on_top", True)), "opacity": pct(cfg.get("win_opacity", 1.0), 1.0),
-            "fade": bool(cfg.get("win_fade", False)), "fade_opacity": pct(cfg.get("win_fade_opacity", 0.6), 0.6)}
+            "fade": bool(cfg.get("win_fade", False)), "fade_opacity": pct(cfg.get("win_fade_opacity", 0.6), 0.6),
+            "compact": bool(cfg.get("win_compact", False)), "compact_width": cw}
 
 
 def tk_fade_to(w, target, ms=180):
@@ -5430,13 +5439,13 @@ def set_menu(msg):
 def set_win_opts(msg):
     """Из окна настроек: сохранить в config.json. reset — обычный вид (Ctrl+0)."""
     if msg.get("reset"):
-        save_cfg({"win_on_top": True, "win_opacity": 1.0, "win_fade": False})
+        save_cfg({"win_on_top": True, "win_opacity": 1.0, "win_fade": False, "win_compact": False})
     else:
         upd = {}
         for k, ck in (("on_top", "win_on_top"), ("opacity", "win_opacity"), ("fade", "win_fade"),
-                      ("fade_opacity", "win_fade_opacity")):
+                      ("fade_opacity", "win_fade_opacity"), ("compact", "win_compact")):
             if k in msg:
-                upd[ck] = bool(msg[k]) if k in ("on_top", "fade") else float(msg[k])
+                upd[ck] = bool(msg[k]) if k in ("on_top", "fade", "compact") else float(msg[k])
         if upd:
             save_cfg(upd)
     return win_opts()
@@ -5527,6 +5536,8 @@ class Tray:
         try:
             menu = pystray.Menu(
                 pystray.MenuItem("Развернуть", put("open"), default=True),
+                pystray.MenuItem("Минималистичный вид", put("compact"),
+                                 checked=lambda item: bool(load_cfg().get("win_compact", False))),
                 pystray.MenuItem("Настройки", put("settings")),
                 pystray.Menu.SEPARATOR,
                 pystray.MenuItem("Закрыть", put("quit")))
@@ -5693,6 +5704,8 @@ class App:
     def on_tray(self, what):
         if what == "open":
             self.open_window()
+        elif what == "compact":
+            self.toggle_compact()
         elif what == "settings":
             self.open_models()
         elif what == "quit":
@@ -5702,6 +5715,24 @@ class App:
 
     def quit_app(self):
         self.root.destroy()
+
+    def toggle_compact(self, on=None):
+        """Минималистичный вид: только ответы и маленькие кнопки (трей, ПКМ по кружку, Настройки → «Окно»)."""
+        on = (not load_cfg().get("win_compact", False)) if on is None else bool(on)
+        wo = set_win_opts({"compact": on})
+        print(f"[окно] минималистичный вид: {'вкл' if on else 'выкл'}")
+        try:
+            if getattr(self, "tray", None) and getattr(self.tray, "icon", None):
+                self.tray.icon.update_menu()       # галочка в меню трея
+        except Exception:
+            pass
+        if getattr(self, "web_ok", False):
+            self.web_send(dict(wo, op="winopts"))
+            self.web_send({"op": "toast", "tone": "ok",
+                           "text": "Минималистичный вид включён" if on else "Обычный вид"})
+        else:
+            self.flash_status("Минималистичный вид " + ("включён" if on else "выключен") + " (работает в новом окне)")
+        return on
 
     def hide_for_typing(self):
         """Вариант выбран — окно уходит, чтобы бот напечатал в чат."""
@@ -7442,9 +7473,10 @@ class WebApp(App):
         ctx = mp.get_context("spawn")
         self.web_cmd, self.web_evt = ctx.Queue(), ctx.Queue()
         cfg = load_cfg()
+        wo = win_opts(cfg)
         opts = {"base": BASE, "width": int(cfg.get("web_width", 540)), "height": int(cfg.get("web_height", 800)),
                 "debug": bool(cfg.get("web_debug", False)), "icon": os.path.join(BASE, "ui", "replybot.ico"),
-                "win": win_opts(cfg)}
+                "win": wo, "compact": wo["compact"], "compact_width": wo["compact_width"]}
         self.web_ready = False
         self._web_t0 = time.monotonic()
         self._web_shown = False

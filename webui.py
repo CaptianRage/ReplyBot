@@ -147,6 +147,42 @@ def _cursor_in(hwnd):
         return None
 
 
+def _win_size(hwnd, scale=1.0):
+    """Размер окна в «логических» пикселях (как в create_window) — чтобы вернуть его после компактного вида."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        rc = wintypes.RECT()
+        if not hwnd or not _user32().GetWindowRect(hwnd, ctypes.byref(rc)):
+            return None
+        return (int((rc.right - rc.left) / scale), int((rc.bottom - rc.top) / scale))
+    except Exception:
+        return None
+
+
+COMPACT_MIN = (300, 140)
+
+
+def plan_fit(st, msg, cur, hcap):
+    """Минималистичный вид. mode=compact — окно по высоте ответов (ширина — своя или прежняя);
+    обычный размер запоминаем один раз, при входе. mode=normal — вернуть запомненный размер.
+    → (ширина, высота) или None (менять нечего)."""
+    mode = msg.get("mode")
+    if mode == "normal":
+        n = st.pop("normal", None)
+        return (int(n[0]), min(int(n[1]), int(hcap))) if n else None
+    if mode != "compact":
+        return None
+    if st.get("normal") is None and cur:
+        st["normal"] = tuple(cur)
+    try:
+        w = int(msg.get("w") or (cur[0] if cur else 400))
+        h = int(msg.get("h") or 300)
+    except (TypeError, ValueError):
+        return None
+    return (max(COMPACT_MIN[0], min(w, 900)), max(COMPACT_MIN[1], min(h, int(hcap))))
+
+
 def _is_topmost(hwnd):
     try:
         return bool(_user32().GetWindowLongW(hwnd, -20) & WS_EX_TOPMOST)
@@ -237,6 +273,17 @@ def child_main(cmd_q, evt_q, opts):
                 if "preview" in msg:
                     st["preview"] = bool(msg.get("preview"))   # показать «как без фокуса», пока тянут ползунок
                 apply_alpha()
+                return True
+            if op == "fit":
+                # минималистичный вид: размер окна меняем прямо здесь (без бота) — сразу, без задержки
+                h = hwnd()
+                size = plan_fit(st, msg, _win_size(h, scale) if h else None, st.get("hcap", 2000))
+                if size:
+                    try:
+                        w.resize(size[0], size[1])
+                        opts["width"], opts["height"] = size
+                    except Exception as e:
+                        print(f"[web] размер окна: {e}")
                 return True
             if op == "winset":
                 # переключатели окна действуют мгновенно; бот только сохраняет их в config.json
@@ -391,12 +438,25 @@ def child_main(cmd_q, evt_q, opts):
     except Exception:
         pass
     opts["height"] = H
+    st["hcap"] = max(H, 600)
+    try:
+        scr = webview.screens
+        if scr and int(scr[0].height) > 300:
+            st["hcap"] = int(int(scr[0].height) / scale) - 70
+    except Exception:
+        pass
+    W = int(opts.get("width", 540))
+    if opts.get("compact"):
+        # минималистичный вид с самого запуска: окно сразу маленькое, обычный размер — на потом
+        st["normal"] = (W, H)
+        W, H = int(opts.get("compact_width", 400)), min(H, 320)
+        opts["width"], opts["height"] = W, H
 
     w = webview.create_window(
         "ReplyBot", url=os.path.join(opts["base"], "ui", "index.html"), js_api=Api(),
-        width=int(opts.get("width", 540)), height=H,
+        width=W, height=H,
         frameless=True, easy_drag=False, on_top=on_top_now(), hidden=True, resizable=True,
-        min_size=(440, 380), background_color="#111113", shadow=True)
+        min_size=COMPACT_MIN, background_color="#111113", shadow=True)
 
     def push(msg):
         js = "window.RB && RB.apply(%s)" % json.dumps(msg)
@@ -508,7 +568,7 @@ def child_main(cmd_q, evt_q, opts):
                         sw, sh = m.get("sw"), m.get("sh")
                         if sw and sh:  # не вылезать за экран
                             x = max(0, min(x, int(sw / scale) - int(opts.get("width", 540)) - 10))
-                            y = max(0, min(y, int(sh / scale) - H - 40))
+                            y = max(0, min(y, int(sh / scale) - int(opts.get("height", H)) - 40))
                         w.move(x, y)
                     apply_top()
                     apply_alpha()

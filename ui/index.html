@@ -402,6 +402,61 @@ kbd{font:500 11px/1 var(--mono);padding:2px 5px;border-radius:4px;border:1px sol
   max-width:88%;display:flex;align-items:center;gap:8px;font-size:12.5px;padding:8px 12px;border-radius:var(--r);
   background:#232328;border:1px solid var(--border-2);box-shadow:0 8px 24px rgba(0,0,0,.4);color:var(--text)}
 #toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ---------- минималистичный вид: только ответы и маленькие кнопки ---------- */
+.conly{display:none}
+body.compact .titlebar{height:32px;padding:0 2px 0 8px}
+body.compact .logo{width:18px;height:18px;border-radius:5px} body.compact .logo .ic{width:11px;height:11px}
+body.compact .brand,body.compact #bHide,body.compact .ocr:not(.off),body.compact #ocrTxt{display:none}
+body.compact .ocr.off{padding:3px 6px;margin-right:2px}
+body.compact .castbtn{width:28px;height:26px;padding:0;margin-right:0;justify-content:center;font-size:0;gap:0;
+  border-color:transparent;background:none;color:var(--text-2)}
+body.compact .castbtn:hover{background:var(--surface-2);color:var(--text)}
+body.compact .castbtn .ic{width:15px;height:15px}
+body.compact .wbtn{width:28px;height:26px} body.compact .wbtn .ic{width:15px;height:15px}
+body.compact .wbtn.dot::after{content:"";position:absolute;top:5px;right:6px;width:6px;height:6px;border-radius:50%;
+  background:var(--accent);box-shadow:0 0 0 2px var(--bg)}
+body.compact .wbtn{position:relative}
+body.compact .meta,body.compact #member,body.compact .updbar,body.compact .status:not(.warn):not(.err),body.compact .status:empty{display:none}
+body.compact .status{padding:4px 10px 0;min-height:0}
+body.compact .body{padding:6px 6px 6px 8px;gap:5px}
+body.compact .quote,body.compact .note:not(.error):not(.warn):not(.clickable){display:none}
+body.compact .note{font-size:12px;padding:6px 9px}
+body.compact .card{gap:8px;padding:7px 8px 8px 9px;border-radius:8px}
+body.compact .key{width:18px;height:18px;margin-top:1px;border-radius:5px;font-size:10px;color:var(--rc);
+  border-color:color-mix(in srgb,var(--rc) 40%,transparent)}
+body.compact .card:hover .key{color:var(--rc);border-color:var(--rc)}
+body.compact .role,body.compact .slottag{display:none}
+body.compact .tags{min-height:0;margin-bottom:3px} body.compact .tags:not(:has(.pill)){display:none}
+body.compact .en{font-size:13.5px;line-height:1.4}
+body.compact .ru{font-size:11.5px;line-height:1.35;color:var(--text-3);margin-top:1px}
+body.compact .tools{margin:-4px -5px 0 0} body.compact .copy,body.compact .edit{width:24px;height:24px}
+body.compact .loading .lbl{margin-bottom:5px;font-size:12px}
+body.compact .skel{height:42px;margin-bottom:5px;border-radius:8px}
+body.compact .empty{padding:14px 10px;font-size:12px}
+body.compact .empty .eic,body.compact .empty .howto{display:none}
+body.compact .empty b{font-size:13px;margin-bottom:2px}
+body.compact .empty .conly{display:block}
+body.compact .composer{flex-direction:row;align-items:center;gap:6px;padding:6px 8px 7px}
+body.compact .field{flex:1;min-width:0}
+body.compact .field input{height:30px;padding:0 10px;font-size:12.5px;border-radius:7px}
+body.compact .pricehint{display:none!important}
+body.compact .apply{height:24px;width:26px;padding:0;right:3px;font-size:0;gap:0}
+body.compact .field.with-note input{padding-right:34px}
+body.compact .actions{flex:none;gap:3px}
+body.compact .act{flex:none;width:30px;height:30px;padding:0;gap:0;border-radius:7px;overflow:visible}
+body.compact .act span{display:none}
+body.compact .act .ic{width:15px;height:15px}
+body.compact #toast{bottom:52px;font-size:12px;padding:6px 10px}
+/* подсказка — название кнопки, сразу при наведении */
+body.compact [data-tip]{position:relative}
+body.compact [data-tip]:hover::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 6px);
+  transform:translateX(-50%);padding:3px 7px;border-radius:5px;background:#26262c;border:1px solid var(--border-2);
+  color:var(--text);font:500 11px/1.3 var(--font);white-space:nowrap;pointer-events:none;z-index:60;
+  box-shadow:0 4px 14px rgba(0,0,0,.4);animation:tipin .12s .18s both}
+body.compact .titlebar [data-tip]:hover::after{bottom:auto;top:calc(100% + 5px)}
+body.compact [data-tip].tip-r:hover::after{left:auto;right:0;transform:none}
+@keyframes tipin{from{opacity:0}to{opacity:1}}
 #toast .ic{color:var(--text-2)}
 #toast.warn .ic{color:var(--amber)} #toast.ok .ic{color:var(--green)}
 </style>
@@ -465,10 +520,10 @@ kbd{font:500 11px/1 var(--mono);padding:2px 5px;border-radius:4px;border:1px sol
       <span class="brand">ReplyBot</span>
     </div>
     <div class="ocr" id="ocr" title="Распознавание текста (OCR)"><span class="dot"></span><span id="ocrTxt">OCR</span></div>
-    <button class="castbtn" id="bCast" title="Придумать сообщение для рассылки (можно с фото)"><svg class="ic"><use href="#i-megaphone"/></svg>Рассылка</button>
-    <button class="wbtn" id="bModels" title="Настройки (Ctrl+M)" aria-label="Настройки"><svg class="ic"><use href="#i-settings"/></svg></button>
-    <button class="wbtn" id="bHide" title="Свернуть в панель задач" aria-label="Свернуть"><svg class="ic"><use href="#i-minus"/></svg></button>
-    <button class="wbtn x" id="bClose" title="Закрыть в трей (Esc) — бот продолжает работать" aria-label="Закрыть"><svg class="ic"><use href="#i-x"/></svg></button>
+    <button class="castbtn" id="bCast" data-tip="Рассылка" title="Придумать сообщение для рассылки (можно с фото)"><svg class="ic"><use href="#i-megaphone"/></svg>Рассылка</button>
+    <button class="wbtn tip-r" id="bModels" data-tip="Настройки" title="Настройки (Ctrl+M)" aria-label="Настройки"><svg class="ic"><use href="#i-settings"/></svg></button>
+    <button class="wbtn" id="bHide" data-tip="Свернуть" title="Свернуть в панель задач" aria-label="Свернуть"><svg class="ic"><use href="#i-minus"/></svg></button>
+    <button class="wbtn x tip-r" id="bClose" data-tip="Закрыть" title="Закрыть в трей (Esc) — бот продолжает работать" aria-label="Закрыть"><svg class="ic"><use href="#i-x"/></svg></button>
   </header>
 
   <section class="view active" id="viewMain">
@@ -481,20 +536,21 @@ kbd{font:500 11px/1 var(--mono);padding:2px 5px;border-radius:4px;border:1px sol
         <b>Готов к работе</b>
         <ol class="howto"><li>Выдели переписку: клик по кружку или <kbd>Alt</kbd> <kbd>Alt</kbd></li>
         <li>Выбери вариант: клик или <kbd>1</kbd>–<kbd>5</kbd> — бот напечатает его в чат</li>
-        <li>Он прислал фото — кнопка <b class="inl">Фото</b> внизу</li></ol></div>
+        <li>Он прислал фото — кнопка <b class="inl">Фото</b> внизу</li></ol>
+        <span class="conly">Выдели чат: клик по кружку или <kbd>Alt</kbd> <kbd>Alt</kbd></span></div>
     </main>
     <footer class="composer">
       <div class="field">
         <input id="hint" autocomplete="off" spellcheck="false" placeholder="Уточнение к ответу или цена в токенах">
         <span class="pricehint"><svg class="ic coin"><use href="#i-coins"/></svg>Enter — в продажу</span>
-        <button class="btn primary apply" id="bApply" title="Переписать все варианты с уточнением (Enter)"><svg class="ic sm"><use href="#i-corner-down-left"/></svg>Переписать</button>
+        <button class="btn primary apply tip-r" id="bApply" data-tip="Переписать" title="Переписать все варианты с уточнением (Enter)"><svg class="ic sm"><use href="#i-corner-down-left"/></svg>Переписать</button>
       </div>
       <div class="actions">
-        <button class="act primary" id="bRegen" title="Другие варианты для того же чата (Tab)"><svg class="ic"><use href="#i-refresh-cw"/></svg><span>Ещё</span></button>
-        <button class="act" id="bBold" title="Те же ответы, но короче и смелее"><svg class="ic"><use href="#i-zap"/></svg><span>Смелее</span></button>
-        <button class="act" id="bBait" title="Он молчит — сообщения, чтобы он ответил (B)"><svg class="ic"><use href="#i-anchor"/></svg><span>Зацепить</span></button>
-        <button class="act" id="bPin" title="Перечитать ту же область чата — если он написал ещё"><svg class="ic"><use href="#i-scan-text"/></svg><span>Перечитать</span></button>
-        <button class="act" id="bPhoto" title="Он прислал фото — выдели его, и бот ответит"><svg class="ic"><use href="#i-image"/></svg><span>Фото</span></button>
+        <button class="act primary" id="bRegen" data-tip="Ещё" title="Другие варианты для того же чата (Tab)"><svg class="ic"><use href="#i-refresh-cw"/></svg><span>Ещё</span></button>
+        <button class="act" id="bBold" data-tip="Смелее" title="Те же ответы, но короче и смелее"><svg class="ic"><use href="#i-zap"/></svg><span>Смелее</span></button>
+        <button class="act" id="bBait" data-tip="Зацепить" title="Он молчит — сообщения, чтобы он ответил (B)"><svg class="ic"><use href="#i-anchor"/></svg><span>Зацепить</span></button>
+        <button class="act tip-r" id="bPin" data-tip="Перечитать" title="Перечитать ту же область чата — если он написал ещё"><svg class="ic"><use href="#i-scan-text"/></svg><span>Перечитать</span></button>
+        <button class="act tip-r" id="bPhoto" data-tip="Фото" title="Он прислал фото — выдели его, и бот ответит"><svg class="ic"><use href="#i-image"/></svg><span>Фото</span></button>
       </div>
     </footer>
   </section>
@@ -581,7 +637,7 @@ function card(it){
   el.className = "card role-" + key; el.dataset.i = i; el.tabIndex = -1;
   const label = esc(sc(role.label || ""));
   el.innerHTML =
-    '<div class="key">' + (i + 1) + '</div><div class="content"><div class="tags">' +
+    '<div class="key"' + (label ? ' title="' + label + '"' : "") + '>' + (i + 1) + '</div><div class="content"><div class="tags">' +
     (label ? '<span class="role">' + ic(ROLE_IC[key] || "message-square") + label + '</span>' : "") +
     (it.edited ? '<span class="pill mytag">' + ic("pencil", "xs") + 'Твой вариант</span>' : "") +
     (it.warn && it.warn.length ? '<span class="pill wbadge">' + ic("triangle-alert", "xs") + esc(it.warn.join(", ")) + '</span>' : "") +
@@ -762,7 +818,57 @@ function showView(name){
   $("#viewMain").classList.toggle("active", name === "main");
   $("#viewModels").classList.toggle("active", name === "models");
   $("#viewCast").classList.toggle("active", name === "cast");
+  fit();
 }
+// ---------------- минималистичный вид ----------------
+// кнопки показывают своё название сразу при наведении (data-tip), длинная системная подсказка не мешает
+function applyCompact(){
+  const on = !!(S.win && S.win.compact);
+  if (document.body.classList.contains("compact") !== on) {
+    document.body.classList.toggle("compact", on);
+    if (hint.dataset.ph === undefined) hint.dataset.ph = hint.placeholder;
+    hint.placeholder = on ? "Уточнение или цена" : hint.dataset.ph;
+    document.querySelectorAll("[data-tip]").forEach(el => {
+      if (on) { if (el.hasAttribute("title")) { el.dataset.title = el.title; el.removeAttribute("title"); } }
+      else if (el.dataset.title !== undefined) { el.title = el.dataset.title; delete el.dataset.title; }
+    });
+  }
+  fit();
+}
+// высота окна — ровно по ответам (без пустого места); настройки и рассылка — в обычном размере
+function fitSize(){
+  const app = $(".app"), body = $("#body"), main = $("#viewMain");
+  let h = $(".titlebar").offsetHeight + 2;
+  Array.from(main.children).forEach(c => { if (c !== body && c.offsetParent !== null) {
+    const cs = getComputedStyle(c); h += c.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom); } });
+  // по раскладке (offset*), а не по экрану: карточки и вид появляются с анимацией, её сдвиг не считаем
+  const bs = getComputedStyle(body), last = body.lastElementChild;
+  let inner = parseFloat(bs.paddingTop) + parseFloat(bs.paddingBottom);
+  if (last) inner = last.offsetTop + last.offsetHeight - (last.offsetParent === body ? 0 : body.offsetTop) + parseFloat(bs.paddingBottom);
+  h += Math.ceil(inner);
+  const cap = Math.max(200, (window.screen && screen.availHeight ? screen.availHeight : 900) - 60);
+  return Math.max(140, Math.min(Math.round(h), cap));
+}
+function fit(){
+  clearTimeout(fit._t);
+  fit._t = setTimeout(() => {
+    const compact = document.body.classList.contains("compact"), main = $("#viewMain").classList.contains("active");
+    if (!compact || !main) {
+      if (S.fitMode === "compact") { S.fitMode = "normal"; S.fitH = 0; send("fit", {mode: "normal"}); }
+      return;
+    }
+    const h = fitSize(), first = S.fitMode !== "compact";
+    if (first || Math.abs(h - (S.fitH || 0)) > 3) {
+      S.fitMode = "compact"; S.fitH = h;
+      send("fit", first ? {mode: "compact", w: (S.win && S.win.compact_width) || 400, h: h} : {mode: "compact", h: h});
+    }
+  }, 40);
+}
+// ответы пришли, дописался перевод, открыта правка, сменилась ширина — подогнать высоту
+new MutationObserver(() => { if (document.body.classList.contains("compact")) fit(); })
+  .observe($("#viewMain"), {childList: true, subtree: true, characterData: true, attributes: true,
+    attributeFilter: ["class", "hidden", "style"]});
+window.addEventListener("resize", () => { if (document.body.classList.contains("compact")) fit(); });
 // ---------------- рассылка ----------------
 // фото уменьшаем прямо здесь (телефонное фото 4000 px не гоняем через мост целиком)
 function castImage(file){
@@ -1071,6 +1177,8 @@ function renderUpd(){
 function renderUpdBar(){
   const u = S.upd || {}, bar = $("#updbar");
   const show = u.state === "available" || u.state === "downloading" || u.state === "ready";
+  const bm = $("#bModels"); bm.classList.toggle("dot", show);      // в минималистичном виде — точка на шестерёнке
+  bm.dataset.tip = show ? "Есть обновление" : "Настройки";
   bar.hidden = !show; if (!show) { bar.innerHTML = ""; return; }
   if (u.state === "available")
     bar.innerHTML = ic("refresh-cw", "sm") + '<span>Есть обновление <b>' + esc(u.version) + '</b></span>' +
@@ -1125,6 +1233,9 @@ function winBlock(){
   el.innerHTML = '<div class="phd">' + ic("app-window", "sm") + '<b>Окно</b></div>' +
     '<label class="srow"><span class="st"><b>Поверх всех окон</b><small>Окно не уходит под чат и другие программы</small></span>' +
     '<input type="checkbox" class="switch" id="wTop"' + (w.on_top ? " checked" : "") + '></label>' +
+    '<label class="srow"><span class="st"><b>Минималистичный вид</b><small>Только ответы и маленькие кнопки, окно меньше. ' +
+    'Ещё: ПКМ по кружку или значок в трее</small></span>' +
+    '<input type="checkbox" class="switch" id="wCompact"' + (w.compact ? " checked" : "") + '></label>' +
     '<div class="srow"><span class="st"><b>Непрозрачность</b></span><input type="range" id="wOp" min="30" max="100" step="1" value="' + pc(w.opacity) +
     '"><span class="val" id="wOpV">' + pc(w.opacity) + '%</span></div>' +
     '<label class="srow"><span class="st"><b>Бледнее без фокуса</b><small>Когда пишешь в чате, окно полупрозрачное; мышка над окном — сразу обычное, без клика</small></span>' +
@@ -1134,6 +1245,7 @@ function winBlock(){
     '<div class="foot"><kbd>Ctrl</kbd> + <kbd>0</kbd> — вернуть обычный вид</div>';
   const op = el.querySelector("#wOp"), fo = el.querySelector("#wFo");
   el.querySelector("#wTop").onchange = e => send("winset", {on_top: e.target.checked});
+  el.querySelector("#wCompact").onchange = e => { S.win.compact = e.target.checked; applyCompact(); send("winset", {compact: e.target.checked}); };
   el.querySelector("#wFade").onchange = e => { el.querySelector("#wFoRow").classList.toggle("off", !e.target.checked);
     send("winset", {fade: e.target.checked}); };
   op.oninput = () => { el.querySelector("#wOpV").textContent = op.value + "%"; winPreview({opacity: op.value / 100}); };
@@ -1149,6 +1261,7 @@ function syncWin(){
   const el = $("#winset"); if (!el) return;
   const w = S.win, pc = v => Math.round((+v || 1) * 100);
   el.querySelector("#wTop").checked = !!w.on_top; el.querySelector("#wFade").checked = !!w.fade;
+  el.querySelector("#wCompact").checked = !!w.compact;
   el.querySelector("#wFoRow").classList.toggle("off", !w.fade);
   if (document.activeElement !== el.querySelector("#wOp")) { el.querySelector("#wOp").value = pc(w.opacity); el.querySelector("#wOpV").textContent = pc(w.opacity) + "%"; }
   if (document.activeElement !== el.querySelector("#wFo")) { el.querySelector("#wFo").value = pc(w.fade_opacity); el.querySelector("#wFoV").textContent = pc(w.fade_opacity) + "%"; }
@@ -1207,7 +1320,8 @@ window.RB = {
       case "status": status(m.text, m.tone); break;
       case "toast": toast(m.text, m.tone); break;
       case "view": showView(m.name || "main"); break;
-      case "winopts": S.win = {on_top: !!m.on_top, opacity: +m.opacity || 1, fade: !!m.fade, fade_opacity: +m.fade_opacity || 0.6}; syncWin(); break;
+      case "winopts": S.win = {on_top: !!m.on_top, opacity: +m.opacity || 1, fade: !!m.fade, fade_opacity: +m.fade_opacity || 0.6,
+        compact: !!m.compact, compact_width: +m.compact_width || 400}; syncWin(); applyCompact(); break;
       case "ocr": renderOcr(m); break;
       case "hint_clear": hint.value = ""; onHint(); if (document.activeElement === hint) hint.blur(); break;
       case "focus": window.focus();
