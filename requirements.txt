@@ -1,0 +1,11 @@
+# obyazatelno
+mss
+requests
+pynput
+Pillow
+# OCR (raspoznavanie teksta) i okno - INSTALL.bat stavit ikh otdelno, bot rabotaet i bez nikh
+rapidocr>=3.0
+onnxruntime
+pywebview
+pystray
+pytesseract

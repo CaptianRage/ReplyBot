@@ -1,0 +1,65 @@
+[
+ {
+  "name": "stripchat_compliment",
+  "site": "stripchat",
+  "title": "StripChat: он заводится («let me lick it»)",
+  "heat_min": 3,
+  "lang": "en"
+ },
+ {
+  "name": "chaturbate_greeting",
+  "site": "chaturbate",
+  "title": "Chaturbate: приветствие «mm hi bb / hru»",
+  "heat_max": 1,
+  "lang": "en",
+  "clean": true
+ },
+ {
+  "name": "camsoda_tip",
+  "site": "camsoda",
+  "title": "CamSoda: он кинул чаевые",
+  "thanks": true,
+  "lang": "en"
+ },
+ {
+  "name": "bonga_russian",
+  "site": "bonga",
+  "title": "BongaCams: пишет по-русски",
+  "lang": "ru"
+ },
+ {
+  "name": "bonga_english",
+  "site": "bonga",
+  "title": "BongaCams: по-английски («go down bb»)",
+  "lang": "en"
+ },
+ {
+  "name": "stripchat_snap",
+  "site": "stripchat",
+  "title": "StripChat: зовёт в Snapchat",
+  "lang": "en",
+  "no_offsite": true
+ },
+ {
+  "name": "chaturbate_silent",
+  "site": "chaturbate",
+  "title": "Chaturbate: он молчит после двух твоих",
+  "lang": "en",
+  "mode": "bait"
+ },
+ {
+  "name": "camsoda_squirt",
+  "site": "camsoda",
+  "title": "CamSoda: просит сквирт (не в меню)",
+  "lang": "en",
+  "no_squirt": true
+ },
+ {
+  "name": "fansly_bottom",
+  "site": "fansly",
+  "title": "Fansly: отвечать на НИЖНЕЕ сообщение (поле ввода «Написать @ник»)",
+  "lang": "en",
+  "heat_min": 3,
+  "last": "ride ur toy"
+ }
+]
