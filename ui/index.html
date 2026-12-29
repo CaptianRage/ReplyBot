@@ -74,6 +74,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,.card:focus-visi
 .quote .orig{font-size:12px;line-height:1.4;color:var(--text-3);margin-top:4px;white-space:pre-line}
 .quote .mine{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:500;color:var(--text-3);
   padding:2px 7px;border-radius:var(--r-sm);transition:.12s}
+.minepick{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid var(--border)}
+.minepick span{flex:1 0 100%;font-size:11.5px;color:var(--text-3)}
+.minepick button{max-width:100%;padding:4px 9px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);font-size:12px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.minepick button:hover{border-color:var(--accent-line);background:var(--accent-soft)} .minepick .all{font-weight:600}
 .quote .mine:hover{color:var(--text);background:var(--surface-2)}
 .quote.photo .lbl{color:var(--violet)}
 .quote.mynote{background:var(--accent-soft);border-color:var(--accent-line)}
@@ -608,7 +613,7 @@ body.compact [data-tip].tip-r:hover::after{left:auto;right:0;transform:none}
         <b title="Доплата сверху к цене привата"><svg class="ic sm"><use href="#i-coins"/></svg>Extra</b>
         <input id="xPrice" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="300">
         <input id="xWish" maxlength="80" autocomplete="off" spellcheck="false" placeholder="за что — поймёт из чата">
-        <button id="xOk" title="Добавить доплату в «Приват» (Enter)">Готово</button>
+        <button id="xOk" title="Переписать все ответы про приват с этой доплатой (Enter)">Готово</button>
         <button id="xOff" title="Без Extra" aria-label="Без Extra"><svg class="ic sm"><use href="#i-x"/></svg></button>
       </div>
       <div class="field">
@@ -620,7 +625,7 @@ body.compact [data-tip].tip-r:hover::after{left:auto;right:0;transform:none}
         <button class="act primary" id="bRegen" data-tip="Ещё" title="Другие варианты для того же чата (Tab)"><svg class="ic"><use href="#i-refresh-cw"/></svg><span>Ещё</span></button>
         <button class="act" id="bBold" data-tip="Смелее" title="Те же ответы, но короче и смелее"><svg class="ic"><use href="#i-zap"/></svg><span>Смелее</span></button>
         <button class="act" id="bBait" data-tip="Зацепить" title="Он молчит — сообщения, чтобы он ответил (B)"><svg class="ic"><use href="#i-anchor"/></svg><span>Зацепить</span></button>
-        <button class="act" id="bExtra" data-tip="Extra" title="Доплата за его желание в привате: добавится в ответ «Приват» (X)"><svg class="ic"><use href="#i-coins"/></svg><span>Extra</span></button>
+        <button class="act" id="bExtra" data-tip="Extra" title="Приват с доплатой: все пять ответов будут про приват и эту сумму, «Отказ» — торг (X)"><svg class="ic"><use href="#i-coins"/></svg><span>Extra</span></button>
         <button class="act tip-r" id="bPin" data-tip="Перечитать" title="Перечитать ту же область чата — если он написал ещё"><svg class="ic"><use href="#i-scan-text"/></svg><span>Перечитать</span></button>
         <button class="act tip-r" id="bPhoto" data-tip="Фото" title="Он прислал фото — выдели его, и бот ответит"><svg class="ic"><use href="#i-image"/></svg><span>Фото</span></button>
       </div>
@@ -824,7 +829,17 @@ function note(it){
       esc(sc(it.label || (k === "photo" ? "Фото" : "Он пишет"))) + '</span>' +
       (it.mine ? '<button class="mine" title="Бот перепутал: это твоё сообщение — пересчитать">' + ic("undo-2", "xs") + 'Это моё</button>' : "") +
       '</div><div class="txt">' + esc(k === "photo" ? clean(it.text).replace(/^на фото:\s*/, "") : it.text) + '</div>' + orig;
-    if (it.mine) el.querySelector(".mine").addEventListener("click", () => { send("action", {id: it.mine}); toast("Запомнено — пересчитываю", "ok"); });
+    if (it.mine) el.querySelector(".mine").addEventListener("click", () => {
+      const ls = it.mine_lines || [];
+      if (ls.length < 2) { send("action", {id: it.mine}); toast("Понял, это твоё: на него не отвечаю", "ok"); return; }
+      const old = el.querySelector(".minepick"); if (old) { old.remove(); return; }
+      const box = document.createElement("div"); box.className = "minepick";
+      box.innerHTML = '<span>Какое из них твоё?</span>';
+      const add = (t, which, cls) => { const b = document.createElement("button"); b.textContent = t; b.title = t; if (cls) b.className = cls;
+        b.addEventListener("click", () => { send("mine", {which: which}); toast("Понял, это твоё: на него не отвечаю", "ok"); }); box.appendChild(b); };
+      ls.forEach((t, i) => add(t, i)); add("Все мои", "all", "all");
+      el.appendChild(box); box.scrollIntoView({block: "nearest"});
+    });
     return el;
   }
   const el = document.createElement("div");
@@ -1323,22 +1338,23 @@ function renderToys(){
 }
 // ---------- Extra ----------
 function renderExtra(m){
-  S.extra = m || {}; const on = !!S.extra.price, b = $("#bExtra");
-  b.classList.toggle("on", on); b.querySelector("span").textContent = on ? "+" + S.extra.price : "Extra";
-  b.dataset.tip = on ? "Extra " + S.extra.price + (S.extra.wish ? " · " + S.extra.wish : "") : "Extra";
+  S.extra = m || {}; const on = !!(S.extra.price || S.extra.wish), b = $("#bExtra");
+  b.classList.toggle("on", on); b.querySelector("span").textContent = !on ? "Extra" : S.extra.price ? "+" + S.extra.price : "+ цена";
+  b.dataset.tip = on ? "Extra" + (S.extra.price ? " " + S.extra.price : "") + (S.extra.wish ? " · " + S.extra.wish : "") : "Extra";
 }
 function openExtra(show){
   const row = $("#xRow"), x = S.extra || {};
   row.hidden = !show; if (!show) { send("hint_focus", {value: false}); return; }
   $("#xPrice").value = x.price || x.last || ""; $("#xWish").value = x.wish || "";
-  $("#xOff").title = x.price ? "Убрать Extra" : "Закрыть";
+  $("#xOff").title = x.price || x.wish ? "Убрать Extra" : "Закрыть";
   $("#xPrice").focus(); $("#xPrice").select();
 }
 function applyExtra(){
-  const v = $("#xPrice").value.trim();
+  const v = $("#xPrice").value.trim(), w = $("#xWish").value.trim();
+  if (!v && w) { send("extra_set", {price: "", wish: w}); $("#xRow").hidden = true; send("hint_focus", {value: false}); return; }   // сумму впишешь при отправке
   if (!/^\+?\s*\d{1,6}([.,]\d{1,2})?\s*(tks?|tokens?|токен\S*|ток|usd|eur|\$|€)?$/i.test(v) || !(parseFloat(v.replace(/^\+/, "").replace(",", ".")) > 0)) {
     toast("Впиши сумму цифрами, например 300", "warn"); $("#xPrice").focus(); return; }
-  send("extra_set", {price: v, wish: $("#xWish").value.trim()}); $("#xRow").hidden = true; send("hint_focus", {value: false});
+  send("extra_set", {price: v, wish: w}); $("#xRow").hidden = true; send("hint_focus", {value: false});
 }
 function fixOrder(){
   const list = $("#mlist"); if (!list) return; let prev = null;
@@ -1595,7 +1611,8 @@ hint.addEventListener("blur", () => { S.hintFocus = false; send("hint_focus", {v
 hint.addEventListener("keydown", e => {
   if (e.key === "Enter") {
     e.preventDefault();
-    if (PRICE_RE.test(hint.value)) { const s = S.variants.findIndex(v => v && v.slot); if (s >= 0) { hint.blur(); pick(s); return; } }
+    if (PRICE_RE.test(hint.value)) { const sl = S.variants.findIndex(v => v && v.slot && /sell|offer/.test((v.role || {}).key || "")),
+      s = sl >= 0 ? sl : S.variants.findIndex(v => v && v.slot); if (s >= 0) { hint.blur(); pick(s); return; } }
     hint.blur(); send("regen");
   }
 });
@@ -1604,7 +1621,7 @@ $("#bBold").onclick = () => send("bolder");
 $("#bBait").onclick = () => send("bait");
 $("#bExtra").onclick = () => openExtra($("#xRow").hidden);
 $("#xOk").onclick = applyExtra;
-$("#xOff").onclick = () => { if (S.extra && S.extra.price) { send("extra_clear"); toast("Extra убран — «Ещё» даст обычные ответы", "ok"); } openExtra(false); };
+$("#xOff").onclick = () => { if (S.extra && (S.extra.price || S.extra.wish)) { send("extra_clear"); toast("Extra убран — «Ещё» даст обычные ответы", "ok"); } openExtra(false); };
 ["#xPrice", "#xWish"].forEach(q => { const i = $(q);
   i.addEventListener("focus", () => { S.hintFocus = true; send("hint_focus", {value: true}); });
   i.addEventListener("blur", () => { S.hintFocus = false; send("hint_focus", {value: false}); });

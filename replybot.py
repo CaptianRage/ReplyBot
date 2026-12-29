@@ -65,7 +65,7 @@ except Exception:
     user32 = None
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-APP_VERSION = "7.0.10"     # номер СБОРКИ для обновлений — только растёт (боты 6.x сравнивают именно его)
+APP_VERSION = "7.1.0"      # номер СБОРКИ для обновлений — только растёт (боты 6.x сравнивают именно его)
 
 
 def display_ver(v):
@@ -82,6 +82,8 @@ def display_ver(v):
 APP_DISPLAY = display_ver(APP_VERSION)   # «1.0.0» — в окне, меню, логах
 # история обновлений (Настройки → «Обновления») — новые сверху, по строчке
 CHANGELOG = [
+    ("1.1.0", "Связь: зависшая отправка повторяется сама и легче, вместо «ошибка / недоступна» — причина; «Это моё» больше не "
+              "отвечает на твоё сообщение; Extra — все ответы про приват и торг; на вопрос о цене — цена; живой английский иностранцам"),
     ("1.0.10", "Extra — только в «Привате»; «Продажа» всегда здесь, на камеру, со своей ценой"),
     ("1.0.9", "Помнит переписку с каждым мембером навсегда (если виден ник), кнопка «Забыть» в карточке"),
     ("1.0.8", "Мелкие скрины: больше не думает, что он молчит; помнит переписку и свой подход к каждому (куколд, романтик, "
@@ -1801,6 +1803,7 @@ _JUNK_LINE = re.compile(r"^\W*(?:unread messages?|new messages?|new|video|photo|
                         r"^\W*[7ZzS2]er[GgC6][o0O][0oO]?\W*[_ ]?[BR][o0]t\b|\bwant to wake it|\btoy is \w{4,8} lonel|^\W*\*{4,}", re.I)
 # строка чата Fansly со значками: «nick_a #60 $38|$13/mo 0 #4 $ : Love your nails»; на мелком снимке — «$ :So wet love»
 _BADGE = re.compile(r"^\W*([A-Za-z][\w.\-]{2,29})\s*(?:#\d+\s*)?\$\s?\d+[^:]{0,40}?/\s*mo\b[^:]{0,16}(?::\s*(.*))?$", re.I)
+_BADGE_ONLY = re.compile(r"^\W*(?:([A-Za-z][\w.\-]{2,29})\s*:?\s*)?(?:#\d+\s*)?\$\s?[\d.,]+[kK]?\s*[|Il/]\s*\$?\s?[\d.,]+\s*/\s*mo\b[\s$]*$", re.I)
 _BADGE_CUT = re.compile(r"^\W*(?:#\d+\s*)?\$\s*:\s*(\S.*)$|^\W*#\d+\W*$")
 _BADGE_TAIL = re.compile(r"\s+[A-Za-z][\w.\-]{2,29}\s*#\d+\s*\$\s?\d+.*$")
 _BOT_TIP = re.compile(r"[7ZzS2]er[GgC6][o0O][0oO]?\W*[_ ]?[BR][o0]t\s*:?\s*@?([\w.\-]{3,30})\s+just tipped for\s*(.*)$", re.I)
@@ -1856,6 +1859,10 @@ def tidy_transcript(text):
             if not what and pre and _THANKS.match(pre[-1][1]):       # «X! Thank you…» прочитано строкой выше
                 what = _THANKS.match(pre.pop()[1]).group(1)
             pre.append(["TIP", f"{m.group(1)} tipped for {what}".rstrip()])
+            continue
+        m = _BADGE_ONLY.match(t)
+        if m:                                              # только значок фаната без слов: «Nick: $1|$1/mo $»
+            nick = nick or m.group(1) or ""
             continue
         m = _BADGE.match(t)
         if m:
@@ -2144,7 +2151,7 @@ def encode_image(img, max_side=1280, min_side=1024):
             im = im.resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS)
         im.thumbnail((max_side, max_side), Image.LANCZOS)
         buf = io.BytesIO()
-        im.save(buf, "JPEG", quality=88)
+        im.save(buf, "JPEG", quality=80)       # было 88: на четверть легче, буквы те же — по слабой связи доходит чаще
         return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
     except ImportError:
         png = mss.tools.to_png(img.rgb, img.size)
@@ -2650,6 +2657,38 @@ Memory.nicks = None
 Memory.is_mine = _is_mine
 Memory.is_mine_split = _is_mine_split
 Memory.mark_mine = _mark_mine
+
+
+def _unmark_mine(self, t):
+    """«Это он написал»: строка больше не считается твоей (если раньше нажали «Это моё»)."""
+    k = _norm_line(t)
+    with self._lock:
+        if k not in self.mine:
+            return
+        self.mine.discard(k)
+        data = sorted(self.mine)[-500:]
+    try:
+        with open(MINE_PATH, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+    except Exception as e:
+        print(f"[память] не сохранилось: {e}")
+
+
+Memory.unmark_mine = _unmark_mine
+
+
+def his_block(text):
+    """Номера и текст строк, на которые бот сейчас отвечает: всё его после твоего последнего; нет таких — последняя его."""
+    msgs, out = parse_transcript(text or ""), []
+    for i in range(len(msgs) - 1, -1, -1):
+        w, t = msgs[i]
+        if w == "ME":
+            break
+        if w == "HIM":
+            out.insert(0, (i, t))
+    if not out:
+        out = [(i, t) for i, (w, t) in enumerate(msgs) if w == "HIM"][-1:]
+    return out[-6:]
 Memory.my_nicks = _my_nicks
 Memory.add_nick = _add_nick
 memory = Memory()
@@ -2661,6 +2700,84 @@ _session = requests.Session()
 _adapter = requests.adapters.HTTPAdapter(pool_connections=8, pool_maxsize=8)
 _session.mount("https://", _adapter)
 _session.mount("http://", _adapter)
+
+# ---------------- связь: отправка снимка застряла / соединение оборвалось ----------------
+# По логу 29.12: «The write operation timed out» — запрос со снимком не ушёл целиком, до ответа сервиса дело не дошло.
+# Раньше бот слал то же самое ещё раз и потом тем же путём — запасной модели. Теперь: новое соединение и запрос легче.
+_net = {"last": 0.0}
+
+
+class NetFailure(RuntimeError):
+    """Не дошли до сервиса: виновата связь, а не модель, ключ или деньги."""
+    outcome = "net"
+
+
+class NetText(str):
+    """Текст ошибки связи для окна: по нему окно понимает, что можно повторить самому."""
+
+
+def fresh_connections():
+    """Закрыть старые соединения: простоявшее соединение часто уже мёртвое, и запрос в нём висит до таймаута."""
+    try:
+        _adapter.poolmanager.clear()
+        for pm in list(getattr(_adapter, "proxy_manager", {}).values()):
+            pm.clear()
+    except Exception:
+        pass
+
+
+def is_net_error(e):
+    """Обрыв или зависшая отправка. Долгое молчание сервиса (ReadTimeout) — не сюда: это уже модель."""
+    return (isinstance(e, (requests.ConnectionError, requests.exceptions.ChunkedEncodingError, requests.exceptions.ConnectTimeout))
+            and not isinstance(e, requests.exceptions.ReadTimeout) and "read timed out" not in str(e).lower())
+
+
+def net_reason(e):
+    t = str(e).lower()
+    if "write operation" in t:
+        return "отправка зависла"
+    if "10054" in t or "reset" in t or "aborted" in t or "disconnected" in t:
+        return "соединение оборвали"
+    if "getaddrinfo" in t or "name resolution" in t or "resolve" in t:
+        return "адрес сервиса не найден (DNS)"
+    if "timed out" in t or "timeout" in t:
+        return "не удалось подключиться за отведённое время"
+    return "нет соединения"
+
+
+def light_image(url, side=720, quality=55):
+    """Тот же снимок, но в разы легче — для повторной отправки по плохой связи."""
+    try:
+        from PIL import Image
+        im = Image.open(io.BytesIO(base64.b64decode(str(url).split(",", 1)[1]))).convert("RGB")
+        im.thumbnail((side, side), Image.LANCZOS)
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=quality)
+        out = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+        return out if len(out) < len(url) else url
+    except Exception:
+        return url
+
+
+def net_diagnose(cfg, prov):
+    """После неудачи: что именно не работает. Три коротких запроса без снимка, по 5 секунд."""
+    name = PROVIDERS.get(prov, {}).get("name", prov)
+    px = cfg.get("proxy") or None
+    prox = {"http": px, "https": px} if px else None
+
+    def alive(url):
+        try:
+            _session.get(url, timeout=5, proxies=prox, stream=True).close()
+            return True
+        except Exception:
+            return False
+    fresh_connections()
+    if alive(PROVIDERS.get(prov, {}).get("base_url", "") + "/models"):
+        return "cut", (f"Связь с {name} рвётся на отправке: короткие запросы проходят, а запрос с чатом застревает по дороге. "
+                       "Ключ, деньги и модель ни при чём")
+    if any(alive(u) for u in ("https://api.github.com", "https://www.google.com/generate_204")):
+        return "service", f"{name} не отвечает, хотя интернет работает: сервис лежит, или его не пускает провайдер или VPN"
+    return "offline", "Нет интернета: не отвечает ни один сайт"
 
 # кэш: хэш контекста -> список вариантов (повторные сообщения отвечаются мгновенно)
 _answer_cache = {}
@@ -2718,7 +2835,7 @@ DEFAULT_ROLES = [
               "If he asks for nothing, say 'not yet' to the next step he'd want (more for free, going further "
               "right now). It must read as a no, not as agreeing. If he just tipped, thank him first and "
               "keep the no light (never 'not for free' to a man who just paid). "
-              "If he just chats, it is a light teasing 'not so fast' about the topic itself — friendly, never cold. Never "
+              "If he just chats, it is a light teasing no about the topic itself — friendly, never cold. Never "
               "belittle him, his money or his tip ('not enough', 'is that all')."},
     {"key": "sell", "label": "Продажа",
      "instr": "SOFT SELL: offer the exact thing from this chat as a little paid treat for him, here on my cam — "
@@ -3164,7 +3281,9 @@ def rules_guard(text, cfg=None, my_price=""):
             hits = [m for m in hits if not _NEG_BEFORE.search(en[max(0, m.start() - 28):m.start()])]
         if hits:
             bad.append(k)
-    if re.search(r"\d+\s*(?:tk|tks|tokens?|\$|usd|eur|€)", en.replace(my_price, " ") if my_price else en, re.I):
+    for x in ([my_price] if isinstance(my_price, str) else my_price or []):
+        en = re.sub(re.escape(x) + r"(?!\d)\s*(?:tks?\b|tokens?\b)?", " ", en, flags=re.I) if x else en
+    if re.search(r"\d+\s*(?:tk|tks|tokens?|\$|usd|eur|€)", en, re.I):
         bad.append("цена в ответе")
     return bad
 
@@ -3382,9 +3501,30 @@ def extra_wish_problem(wish, cfg=None):
     return f"«{w[:40]}» у тебя в «не делаю» — сначала переключи в настройках" if dont else ""
 
 
+def clean_wish(w):
+    """«анал привате стоит 299 токенов со стеклянными дилдо» → «анал со стеклянными дилдо»: сумма и «приват» уже в задании."""
+    w = " ".join(str(w or "").split())
+    c = re.sub(r"(?:\b(?:за|for|стоит|costs?)\s+)?\b\d+\s*(?:tks?|tokens?|токен\w*|ток|\$|€)(?!\w)|\b(?:в\s+)?приват(?:е|ном шоу)?\b|"
+               r"\bin (?:a )?(?:private|pvt)(?: show)?\b|\b(?:стоит|costs?|экстра|extra)\b", " ", w, flags=re.I)
+    c = re.sub(r"\s{2,}", " ", c).strip(" ,.;:-+")
+    return c if len(re.findall(r"[^\W\d_]", c)) >= 3 else ("" if c != w else w)
+
+
+def his_offer(texts, price):
+    """Он сам назвал сумму меньше твоей («200 tks?») → 200: в «Отказе» торгуемся именно с ней. Иначе ""."""
+    m = re.match(r"[\d.,]+", str(price or ""))
+    top = float(m.group(0).replace(",", ".")) if m else 0
+    for t in reversed([str(x) for x in (texts or []) if x]):
+        for a in re.finditer(r"\b(\d{2,5})\s*(?:tks?|tokens?|токен\w*|ток)\b|\b(?:for|за|only|just|maybe)\s+(\d{2,5})\b(?!\s*(?:min|мин|sec|сек|cm|см|inch|years?|yo|лет))", t, re.I):
+            n = a.group(1) or a.group(2)
+            if 10 <= float(n) < top:
+                return n
+    return ""
+
+
 def extra_wish(extra, his_texts, cfg, toy=None):
     """Что именно он хочет в привате (по-английски) — для задания модели. "" — пусть поймёт из чата сама."""
-    w = str((extra or {}).get("wish") or "").strip()
+    w = clean_wish((extra or {}).get("wish"))
     if w:
         k = menu_key_for(w)
         return MENU_EN[k].lower() if k else w
@@ -3397,12 +3537,31 @@ def extra_wish(extra, his_texts, cfg, toy=None):
     return ""
 
 
-def extra_fix(v, extra):
-    """«Приват» при Extra: сумма ровно та, что задана, рядом «extra», и понятно, что это в привате."""
+def extra_fix(v, extra, key="private", offer=""):
+    """При Extra все ответы — про приват: сумма ровно та, что задана, рядом «extra», и понятно, что это в привате.
+    «Вопрос» — сумма не обязательна. «Отказ» — торг: сумма, которую назвал он, остаётся («not for 200, lets do 300 extra»)."""
     price = extra["price"]
-    num = re.match(r"[\d.,]+", price).group(0)
+    m = re.match(r"[\d.,]+", price)
+    num = m.group(0) if m else price
+    keep = re.compile(r"(?<![\d.,])" + re.escape(offer) + r"(?![\d])(?:\s*(?:tks?|tokens?|токен\w*))?(?!\s*(?:extra|сверху))", re.I) if offer and key == "decline" else None
 
     def one(t, rus):
+        his = keep.search(t) if keep else None
+        if his:
+            t = t[:his.start()] + "\x00" + t[his.end():]
+        t = _one(t, rus)
+        return t.replace("\x00", his.group(0)) if his else t
+
+    def _one(t, rus):
+        if key == "decline":           # «not for 100» — сумму он не называл, модель её придумала
+            t = re.sub(r"\b(not|no|nah|never)( way)? for (?:only |just )?\d+\s*(?:tks?|tokens?)?(?!\w)(?!\s*extra)", r"\1\2 for that little", t, flags=re.I)
+            t = re.sub(r"\b(не|нет)( буду)? за \d+\s*(?:токен\w*|tk)?(?!\w)(?!\s*сверху)", r"\1\2 за так мало", t, flags=re.I)
+        if key == "question" and not re.search(r"\bprivate\b|\bpvt\b|приват", t, re.I):
+            i = t.rfind("?")
+            i = i if i > 0 else len(t)
+            t = t[:i].rstrip(" ,.") + (" в привате" if rus else " in private") + (t[i:] or "?")
+        if key == "question" and PRICE_SLOT not in t and not re.search(r"\d+\s*(?:tk|tok|tip|ток|\$|€|usd|eur|extra|сверху)", t, re.I):
+            return t                   # вопрос — без суммы, и это нормально
         t = t.replace(PRICE_SLOT, price)
         # чужая сумма («200 tk extra» вместо 300) и «300 tips» → заданная; «5 min» не трогаем
         t = re.sub(r"\$?\b\d+(?:[.,]\d+)?\s*(?:tks?|tokens?|tips?|токен\w*|ток|usd|eur)\b|\$\d+(?:[.,]\d+)?|\b\d+(?:[.,]\d+)?\s*[$€]"
@@ -3413,7 +3572,9 @@ def extra_fix(v, extra):
         priv = re.search(r"\bprivate\b|\bpvt\b|приват", t, re.I)
         tail = " в привате" if rus else " in private"
         if not has:
-            t = t.rstrip(" ,.") + f", {price} " + ("сверху" if rus else "extra") + ("" if priv else tail)
+            end = re.search(r"\s*(?:;\)|:\)|\?)\s*$", t)          # смайлик и «?» остаются в самом конце
+            t, end = (t[:end.start()], end.group(0).strip()) if end and key != "question" else (t, "")
+            t = t.rstrip(" ,.") + f", {price} " + ("сверху" if rus else "extra") + ("" if priv else tail) + (" " + end if end == ";)" or end == ":)" else end)
         else:
             if not word:
                 i = t.find(price)
@@ -3422,7 +3583,7 @@ def extra_fix(v, extra):
             if not priv:
                 t = t.rstrip(" ,.") + tail
         if rus:
-            t = re.sub(r"(?<=\d)(\s*(?:tk|\$|€)?)\s*\bextra\b", r"\1 сверху", t, flags=re.I)
+            t = re.sub(r"(?<=[\d}])(\s*(?:tk|\$|€)?)\s*\bextra\b", r"\1 сверху", t, flags=re.I)
         return re.sub(r"\s{2,}", " ", t).strip()
 
     en, sep, ru = str(v).partition(" / ")
@@ -3444,14 +3605,14 @@ def sale_here(v):
     return " / ".join(out) if len(out[0]) >= 8 else v
 
 
-def sale_fix(variants, roles, toy=None, extra=None, ru_chat=False):
+def sale_fix(variants, roles, toy=None, extra=None, ru_chat=False, offer=""):
     """Продажа контроля и Extra — одинаково и для кусочков ответа, и для готового."""
     for i, r in enumerate(roles):
         if i >= len(variants):
             break
         k = r.get("key")
-        if extra and k == "private":
-            variants[i] = extra_fix(variants[i], extra)
+        if extra:                      # Extra — весь набор про приват с доплатой
+            variants[i] = extra_fix(variants[i], extra, k, offer)
         elif k == "sell" and not toy:
             variants[i] = sale_here(variants[i])
         elif toy and k in ("sell", "offer"):
@@ -3459,28 +3620,65 @@ def sale_fix(variants, roles, toy=None, extra=None, ru_chat=False):
     return variants
 
 
-def sale_roles(roles, toy=None, extra=None, wish="", ru=False):
+_NO_SHAPES = [("nah", "не-а"), ("no no", "нет-нет"), ("not that fast", "не так быстро"), ("naughty, no", "ах ты, нет"), ("mm no", "мм нет"),
+              ("nope", "неа"), ("patience, not yet", "терпение, пока нет"), ("dont rush me", "не торопи меня"), ("not that easy", "не всё так просто"),
+              ("only eyes for now, no more", "пока только смотреть, не больше")]
+
+
+def extra_roles(roles, extra, wish="", ru=False, offer=""):
+    """Extra включена: все ответы — про один и тот же приват с доплатой, у каждого своя роль."""
+    p = extra["price"]
+    word = "сверху" if ru else "extra"
+    sum_ = f"'{p} {word}'"
+    low = f"not for {offer}" if offer else "not for that little"
+    pick = random.choice
+    do = {
+        "agree": "YES, AND IT COSTS EXTRA: starts with a clear warm yes ('oh yes babe', 'yes honey', 'mmm yes'), then: I do exactly that for him in "
+                 f"private and it will be {sum_}. Names the thing. Glad to do it, the sum said easily, never sorry about it. Shape: " +
+                 pick([f"'oh yes babe, ill <do that> for u in private, that will be {p} {word}'", f"'yes honey i do that, its {p} {word} in private'",
+                       f"'mmm yes, in private i <do that> for u, just {p} {word}'"]) + ".",
+        "question": "QUESTION ABOUT THE PRIVATE: a tiny yes-mood reaction + ONE real question about how he wants exactly that when we are in private "
+                    "(the toy, the position, what he wants to hear, how it should start). Contains the word private, ends with '?', no sums. "
+                    "Shape: " + pick(["'mmm in private, do u want me <doing that> on my back or on my knees?'",
+                                      "'when im <doing that> for u in private, what do u wanna hear from me?'",
+                                      "'how do u want me to start <that> in private?'"]) + ".",
+        "decline": "HAGGLE — NO, NOT FOR THAT PRICE: starts with a clear soft no ('no babe', 'nah honey', 'mm no'), then: for the usual private price "
+                   "or less I don't do that, it costs more. It is a no to the low price, never a no to the thing itself. "
+                   + (f"He offered {offer}, so say no to {offer}. " if offer else "Never invent a sum he offered. ") +
+                   f"After the no comes my sum {sum_}, in private. Warm and cheeky, never offended. Shape: " +
+                   pick([f"'no babe, {low}, that one is {p} {word} in private'", f"'nah honey {low}, make it {p} {word} and its urs in private'",
+                         f"'mm no, i dont do that {'for ' + offer if offer else 'for the usual price'}, its {p} {word} in private'"]) + ".",
+        "sell": f"TEASE THE PRIVATE: paint in a few hot words what exactly he sees and hears when I do it for him in private; contains {sum_}. "
+                "It makes him want to pay, but never sounds like an ad. Shape: " +
+                pick([f"'picture it, u and me in private, me <doing that> till im shaking, {p} extra'",
+                      f"'{p} extra and in private u get me <doing that> up close, slow and loud'"]) + ".",
+        "private": f"INVITE HIM NOW: a short, tempting call to go private for exactly that; contains {sum_}. Shape: " +
+                   pick([f"'come to private, ill <do that> just for u, {p} extra ;)'", f"'take me private, {p} extra and i <do that> for u'",
+                         f"'lets go private babe, {p} extra for me <doing that>'"]) + ".",
+    }
+    out = []
+    for r in roles:
+        r = dict(r)
+        r["instr"] = do.get(r.get("key"), r["instr"] + f" It is about this private, {sum_}.")
+        out.append(r)
+    return out
+
+
+def sale_roles(roles, toy=None, extra=None, wish="", ru=False, offer=""):
     """Задание для «Продажи» и «Привата», когда он хочет контроль игрушки или задан Extra."""
+    if extra:
+        return extra_roles(roles, extra, wish, ru, offer)
     out = []
     for r in roles:
         k, r = r.get("key"), dict(r)
         if k == "sell" and not toy:
             r["instr"] += f" This time the ONLY ending is like «{random.choice(_SELL_ENDS)[ru]}», without 'if u want it' before it."
-        elif k == "private" and not extra:
+        elif k == "private":
             r["instr"] += f" This time start it like «{random.choice(_PRIV_STARTS)[ru]}…»."
-        if extra and k == "private":           # Extra — только про приват; «Продажа» остаётся продажей здесь, на камеру
-            p = extra["price"]
-            what = (f"what he wants is: {wish}" if wish else
-                    "find in the chat the exact thing he wants from me (his newest wish) and name it")
-            word = "сверху" if ru else "extra"
-            r["instr"] = (
-                f"PRIVATE + EXTRA: invite him to a private show where I do exactly that for him; {what}. It costs {p} EXTRA on top of "
-                "the usual private price (the site's per-minute price is too low for it). The reply must name the thing itself, say it "
-                f"happens in private, and contain '{p} {word}' — no other number and no {{price}}. " +
-                ("" if wish else f"If the chat really doesn't show what he wants — ask what he'd love me to do in private "
-                                 f"and say special wishes are {p} {word}. ") +
-                f"Soft and flirty, no pressure, never 'rn' or 'now'. Shape: 'come to private, ill do <that> just for u, {p} {word} ;)'.")
-        elif toy and k in ("sell", "offer"):
+        elif k == "decline":
+            r["instr"] += (f" This time the no sounds like «{random.choice(_NO_SHAPES)[ru]}», and it is about HIS words, not a ready-made line. Never 'not so "
+                           "fast', never '… comes later', never 'for now' at the end.")
+        if toy and k in ("sell", "offer"):
             n, m = toy["name"], toy["minutes"]
             r["instr"] = (
                 f"SELL TOY CONTROL: offer him full control of my {n} for {m} minutes. Must contain '{n}', 'control', "
@@ -3493,9 +3691,36 @@ def sale_roles(roles, toy=None, extra=None, wish="", ru=False):
 
 
 _BARGAIN_RE = re.compile(
-    r"\bbroke\b|\bno money\b|\bcan'?t (?:afford|for)\b|\btoo (?:much|expensive|pricey)\b|\bcheap(?:er)?\b|\bdiscount\b|\bexpensive\b|"
+    r"\b(?:better|lower|smaller|less) price\b|\bbroke\b|\bno money\b|\bcan'?t (?:afford|for)\b|\btoo (?:much|expensive|pricey)\b|\bcheap(?:er)?\b|\bdiscount\b|\bexpensive\b|"
     r"\b(?:only|just)? ?(?:have|got) (?:only |just )?\d+ ?(?:tokens?|tks?)\b|\blow on (?:tokens|funds|money)\b|\bi can'?t for extra\b|"
     r"нет (?:денег|токенов)|\bдорого\w*|дешевле|скидк\w*|на мели|не потяну|не хватает (?:денег|токенов)", re.I)
+_PRICE_ASK_RE = re.compile(
+    r"\bhow (?:much|many (?:tokens?|tks?|tk))\b(?! (?:longer|more|fun|time)\b)(?! (?:do|did|can|will|would|could|longer|more) (?:u|you|i) (?:love|like|miss|want me|think|cum|take))|"
+    r"\bwhat(?:'?s| is| are|s) (?:the |ur |your )?(?:price|cost|rate|menu)\b|\bprices?\s*\?|\bcosts?\s*\?|\btokens? for\b[^.!]{2,60}\?|"
+    r"\bfor how (?:much|many)\b|\bwhat (?:do i|should i|i) (?:tip|pay)\b|сколько (?:стоит|стоят|токен\w*|за|будет)|\bпочём\b|\bцена\s*\?|какая цена|"
+    r"\bcu[aá]nto(?:s tokens?)?\b|\bquanto\b|\bwie ?viel\b|\bcombien\b", re.I)
+_PRICE_DODGE = re.compile(r"\bnot (?:answering|telling|saying|naming)\b[^.?!]{0,24}\b(?:price|number|sum)|\b(?:price|number)\b[^.?!]{0,20}\b(?:later|secret|not yet)|"
+                          r"\bguess the price|цен\w*[^.?!]{0,16}(?:не скажу|потом|позже|секрет)|не скажу[^.?!]{0,12}цен", re.I)
+_LANG_WORDS = {"German": r"ich|dich|dir|mir|mein\w*|dein\w*|nicht|und|ist|bist|würde\w*|wurde|gerne?|schön\w*|bitte|wie|auch|möchte|liebe|geil\w*|zeig\w*|eine?|das",
+          "Spanish": r"que|qué|quieres?|más|mas|tu|tus|amor|rico|rica|culo|hola|cómo|como|eres|muy|hermosa|bebe|bebé|mi|para|por|tengo|está|estas|feliz|bien",
+          "French": r"je|tu|vous|ton|ta|tes|une?|est|suis|avec|pour|très|belle|bonjour|salut|superbe|chatte|moi|toi|veux|jolie",
+          "Portuguese": r"você|voce|vc|oi|muito|gostos[ao]|linda|quero|meu|minha|bunda|delícia|delicia|não|nao|sua|esse|cuzinho|bom",
+          "Italian": r"ciao|sei|bella|bellissima|voglio|vuoi|culo|tuo|tua|mia|mio|molto|che|sono|ti|amo|bello"}
+_LANGS = {k: re.compile(r"(?<!\w)(?:" + v + r")(?!\w)", re.I) for k, v in _LANG_WORDS.items()}
+
+
+def foreign_lang(texts):
+    """Он пишет не по-английски и не по-русски (немецкий, испанский…) → «German». Отвечаем всё равно по-английски."""
+    t = " ".join(x for x in (str(x) for x in texts or []) if x and not _mostly_ru(x))
+    ws = re.findall(r"[^\W\d_]+", t.lower())
+    if len(ws) < 2:
+        return ""
+    score = {k: sum(1 for w in ws if rx.fullmatch(w)) for k, rx in _LANGS.items()}
+    top = max(score, key=lambda k: score[k])
+    eng = sum(1 for w in ws if w in _EN_WORDS or w in _CHAT_WORDS)
+    return top if score[top] >= 2 and score[top] >= 0.25 * len(ws) and score[top] >= eng * 0.7 else ""
+
+
 _CHEAP_TALK = re.compile(
     r"\bcheap\w*|\bdiscount|\bno extra\b|\bskip the extra|\bwithout (?:the |any )?extra|\b(?:leave|end it|go) when ?ever|"
     r"\bkeep it short\b|\b\d+ (?:is|its|tokens? is) (?:enough|fine|ok)|\bfor free\b(?<!not for free)(?<!never for free)|"
@@ -3556,16 +3781,17 @@ def note_broken(v, stems):
 _WORN = collections.deque(maxlen=60)        # последние ответы бота (без ников и чатов) — чтобы не повторяться
 _SELL_ENDS = [("want to see?", "хочешь посмотреть?"), ("just say the word", "только скажи"), ("tempted? ;)", "соблазняет? ;)"),
               ("ur call ;)", "решать тебе ;)"), ("and its all yours", "и это всё твоё"), ("u in?", "ты в деле?"),
-              ("only if u dare ;)", "только если осмелишься ;)")]
+              ("only if u dare ;)", "только если осмелишься ;)"), ("curious? ;)", "любопытно? ;)"), ("deal?", "договорились?"),
+              ("say yes ;)", "скажи да ;)"), ("ready for it?", "готов к такому?")]
 _PRIV_STARTS = [("take me private", "забери меня в приват"), ("lets go private", "пошли в приват"), ("i want u in private", "хочу тебя в привате"),
                 ("steal me to private", "укради меня в приват"), ("come to private", "заходи в приват")]
 _EN_IN_RU = [(re.compile(r"\b" + re.escape(a).replace(r"\ ", r"\s+") + (r"" if a.endswith((")", "?")) else r"\b"), re.I), b)
              for a, b in _SELL_ENDS + _PRIV_STARTS + [("private is where", "в привате"), ("ur call", "решать тебе"), ("tempted?", "соблазняет?"),
                                                       ("meet me in private", "пошли в приват"), ("in private", "в привате")]]
 _END_TWICE = re.compile(r"[,\s]*\bif (?:u|you) (?:want|wanna)\b[^,.!?]{0,14}[,.!]?\s+(?=(?:want to see\?|just say the word|tempted\?|ur call|and its all yours|"
-                        r"u in\?|only if u dare))", re.I)
+                        r"u in\?|only if u dare|curious\?|deal\?|say yes|ready for it\?))", re.I)
 _END_TWICE_RU = re.compile(r"[,\s]*\bесли (?:\w+ )?(?:хочешь|хотите|захочешь)\b[^,.!?]{0,14}[,.!]?\s+(?=(?:хочешь посмотреть\?|только скажи|соблазн\w+|"
-                           r"решать тебе|и это вс[её] тво|ты в деле\?|только если осмел))", re.I)
+                           r"решать тебе|и это вс[её] тво|ты в деле\?|только если осмел|любопытно\?|договорились\?|скажи да|готов к такому\?))", re.I)
 
 
 def tidy_reply(v, key=""):
@@ -3576,11 +3802,13 @@ def tidy_reply(v, key=""):
         for rx, b in _EN_IN_RU:
             t = rx.sub(b, t)
         return _END_TWICE_RU.sub(", ", t)
-    if len(_CYR.findall(en)) > len(_LAT.findall(en.replace(PRICE_SLOT, ""))):
+    cyr = len(_CYR.findall(en))
+    if cyr > len(_LAT.findall(en.replace(PRICE_SLOT, ""))) or cyr >= 5:      # и «come to private и я нагнусь» — это русский ответ
         en = rus(en)
     else:
         en = _END_TWICE.sub(", ", en)
         ru = rus(ru)
+    en = re.sub(r"\b(if (?:u r|ur|youre|you're|you are|u are) (?:tempted|curious|ready))\?", r"\1", en, flags=re.I)     # «if ur tempted? ;)»
     v = re.sub(r",\s*,", ",", en) + sep + re.sub(r",\s*,", ",", ru)
     if key and key not in ("sell", "offer") and PRICE_SLOT in v:
         v = strip_price(v).replace(PRICE_SLOT, "").replace("()", "")
@@ -3621,6 +3849,10 @@ def vary_end(v, seed=0):
     return body + ", " + e_en + (sep + (_END_RU.sub("", ru).rstrip(" ,") + ", " + e_ru if _END_RU.search(ru) else ru) if sep else "")
 
 
+_YES_WORD = re.compile(r"\b(?:y+e+s+|yeah|yep|yup|ofc|of course|sure|absolutely|gladly|id love|i'd love|love to)\b|\b(?:да+|ага|конечно|с радостью|обязательно)\b", re.I)
+_HAGGLE_NO = re.compile(r"\b(?:not?|nah|nope|never|dont|don't|cant|can't|wont|won't)\b|\b(?:не|нет|неа|мало)\b|не-а", re.I)
+
+
 def reply_problems(variants, roles, ctx):
     """Проверка готовых ответов: {номер: что не так} — такие ответы один раз просим переписать."""
     bad = {}
@@ -3633,11 +3865,21 @@ def reply_problems(variants, roles, ctx):
             bad[i] = f"it breaks MY NOTE «{ctx['note']}»"
         elif re.search(r"\b(?:private|pvt|minute|its|it's|here)\b[^.?!]{0,25}\bcheap", en, re.I) or (ctx.get("bargain") and _CHEAP_TALK.search(en)):
             bad[i] = "it lowers my price or calls me cheap; keep my price, stay warm, no discount"
+        elif ctx.get("ask_price") and _PRICE_DODGE.search(v):
+            bad[i] = "he asks the price and this dodges it; never hide the price"
+        elif ctx.get("ask_price") and not ctx.get("extra") and k == "agree" and PRICE_SLOT not in en:
+            bad[i] = f"he asks the price: say a happy yes with the thing he asked about and {PRICE_SLOT} for it"
         elif ctx.get("tip") and _TIP_RUDE.search(en):
             bad[i] = "he just tipped: it is rude about his tip or says no to what he already paid for"
         elif ctx.get("tip") and ctx["tip"]["paid"] and k in ("sell", "offer") and _same_item(ctx["tip"]["paid"], en):
             bad[i] = f"he ALREADY paid for «{ctx['tip']['paid']}»; sell a different next thing for {PRICE_SLOT}"
-        elif k == "sell" and re.search(r"\bprivate\b|\bpvt\b|приват", v, re.I):
+        elif ctx.get("extra") and re.search(r"\bon (?:my |the )?(?:cam|webcam)\b|\bright here\b|\bна (?:камеру|камере)\b", v, re.I):
+            bad[i] = "it offers to do it here on cam; the whole deal is only in private"
+        elif ctx.get("extra") and k == "agree" and (not _YES_WORD.search(en) or re.match(r"\W*(?:m+\s+)?(?:no|nah|nope|not|нет|не|неа)\b", en, re.I)):
+            bad[i] = f"it must be a clear happy yes from the first word ('oh yes babe'), then: I do that in private, it will be {ctx['extra']['price']} extra"
+        elif ctx.get("extra") and k == "decline" and not _HAGGLE_NO.search(en):
+            bad[i] = f"it is not a no: first a playful no to doing it for less, then my sum {ctx['extra']['price']} extra, in private"
+        elif not ctx.get("extra") and k == "sell" and re.search(r"\bprivate\b|\bpvt\b|приват", v, re.I):
             bad[i] = f"it sells private; this reply is a separate sale of something he sees right here on my cam, for {PRICE_SLOT}"
         elif k in ("sell", "offer") and ctx.get("heat", 9) <= 1 and PRICE_SLOT in v and _SELL_TALK.search(v):
             bad[i] = f"it sells an answer or plain talk (my name, a hint, a word); offer a small treat to look at for {PRICE_SLOT} instead"
@@ -3661,7 +3903,7 @@ def repair_replies(variants, roles, bad, chat_text, cfg, ctx, ru_chat):
                       f"   what is wrong: {bad[i]}" for n, i in enumerate(idx))
     lang = ("natural casual Russian, Cyrillic only" if ru_chat or variants.meta.get("reply_lang") == "ru" else
             "one string: casual English, then ' / ', then its natural Russian translation")
-    p = ("CHAT (bottom is newest):\n" + "\n".join((chat_text or "").strip().splitlines()[-10:])[:2000] +
+    p = ("I am a girl texting in a cam chat. CHAT (HIM = he, ME = me, bottom is newest):\n" + "\n".join((chat_text or "").strip().splitlines()[-10:])[:2000] +
          (f"\n\nMY NOTE (the most important rule): «{ctx['note']}»" if ctx.get("note") else "") +
          f"\n\nRewrite ONLY these replies of mine so the problem is gone. Keep each one's role, 3-16 words, my texting style.\n{items}\n\n"
          f"Each new reply: {lang}. Keep {{price}} where the role needs a price.\n"
@@ -3676,7 +3918,8 @@ def repair_replies(variants, roles, bad, chat_text, cfg, ctx, ru_chat):
 
 def build_prompt(cfg, chat_text, hint, n, lang, history="", photo=None, recent=None, mode="reply",
                  unanswered=0, photo_desc="", screenshot=False, ru_chat=False, last_him="", new_him=None,
-                 en_chat=False, open_ask="", member="", toy=None, extra=None, wish="", prev=None, tip=None, bargain="", who=None):
+                 en_chat=False, open_ask="", member="", toy=None, extra=None, wish="", prev=None, tip=None, bargain="", who=None,
+                 offer="", mine=None, ask_price="", foreign=""):
     """Задание: СНАЧАЛА разобрать ситуацию, ПОТОМ написать по одному ответу на каждую роль.
 
     screenshot=True — к запросу приложен снимок чата: модель сама видит, кто что написал и его фото.
@@ -3684,8 +3927,12 @@ def build_prompt(cfg, chat_text, hint, n, lang, history="", photo=None, recent=N
     "described" — что на фото, она отметила сама (кнопки); "unsafe" — фото против правил;
     "blind" — фото было, но модель его не видит — реагируем без деталей.
     mode: "reply" — отвечаем на его сообщение; "bait" — он молчит / нужно, чтобы ответил."""
-    roles = sale_roles(roles_cfg(cfg, mode)[:max(1, n)], toy, extra, wish, bool(ru_chat))
-    if lang.lower().startswith("english+ru") and ru_chat:
+    roles = sale_roles(roles_cfg(cfg, mode)[:max(1, n)], toy, extra, wish, bool(ru_chat), offer)
+    if lang.lower().startswith("english+ru") and foreign:
+        out_lang = (f"in ENGLISH. He writes in {foreign}, but I only text in English: never answer in {foreign}, never only in Russian (Russian lines on "
+                    "the screen are the site's auto-translation). Each reply is ONE string: easy casual English he will understand, then ' / ', then its "
+                    "Russian translation (natural Russian, Cyrillic only; required in EVERY reply)")
+    elif lang.lower().startswith("english+ru") and ru_chat:
         out_lang = ("in RUSSIAN (he writes in Russian): natural casual Russian texting, Cyrillic only, "
                     "no English and no ' / ' translation")
     elif lang.lower().startswith("english+ru") and en_chat:
@@ -3721,7 +3968,10 @@ def build_prompt(cfg, chat_text, hint, n, lang, history="", photo=None, recent=N
     good = lambda t: bool(t) and not cyr_as_latin(t) and len(re.findall(r"[^\W\d_]", t)) >= 2  # noqa: E731
     block = [str(t).strip() for t in (new_him or []) if good(str(t).strip())]
     lh = str(last_him or "").strip()
-    if not block and good(lh):
+    if not block and good(lh) and unanswered and mode != "bait":       # последней написала я (Extra после «Это моё»)
+        parts.append(f"I WROTE LAST and he has not answered yet. His last message was «{lh[:300]}» — I already replied to it. Write as the next "
+                     "message from me, not as an answer to a new one.")
+    elif not block and good(lh):
         block = [lh]
     if block and mode != "bait":
         # якорь: раньше модель отвечала на верхнее (старое) сообщение; в v5.8 — только на нижнее,
@@ -3751,17 +4001,29 @@ def build_prompt(cfg, chat_text, hint, n, lang, history="", photo=None, recent=N
                                                                       for k, lbl in nope) +
                          ". In EVERY reply: don't agree, don't offer it, don't sell it, not even 'in private'. "
                          "agree-reply = a playful no + something I DO instead; question = ask what else he likes; "
-                         "decline = a clear soft no; sell/private = offer something from my show instead.")
+                         "decline = a clear soft no in normal words (never a clumsy label like 'not pregnant'); sell/private = offer something from my show instead.")
         if _RACE_RE.search(his_txt):
             parts.append("RACE TALK: he brings race / race superiority into it — banned on the site. Never praise "
                          "or rank any race, never repeat those words; react only to the rest (his size, what he "
                          "wants) or change the topic playfully.")
         ask = str(open_ask or "").strip()
-        if good(ask) and ask not in block:
+        if good(ask) and ask not in block and extra:
+            parts.append(f"EARLIER HE ASKED: «{ask[:300]}» — use it if it says what he wants in private.")
+        elif good(ask) and ask not in block:
             parts.append(f"EARLIER HE ASKED: «{ask[:300]}» — and my message after it may not have answered that. "
                          "If it is still open, the replies should handle it too where it fits: the yes-reply can "
                          "agree, the decline-reply turns THAT request down softly (and offers what I do instead), "
                          "the private-reply invites him to private for it. Still reply to his new message.")
+    if mine:
+        parts.append("THESE LINES ARE MINE, not his — I checked it by hand, even if the screenshot looks different: " +
+                     "; ".join(f"«{str(x)[:200]}»" for x in mine[-6:]) +
+                     ". I wrote them TO him. Never answer them, never treat them as his words, his question or his wish, never thank him for them.")
+    if ask_price and not extra:
+        parts.append(
+            f"HE ASKS THE PRICE («{ask_price[:160]}»). That is a man ready to pay — answer it, never dodge, never 'not telling yet'. yes = happy he asks: "
+            "names the thing he asked about and {price} for it; question = one detail about how he wants exactly that, so he can go for it; decline = I "
+            "don't do it for less or for free, it is worth it (no number); sell = exactly the thing he asked about, more tempting, for {price}; private = "
+            "in private he gets all of it, longer and only for him.")
     if member:
         parts.append(member)
     app = approach_block((who or {}).get("kinds"), (who or {}).get("about", ""), (who or {}).get("tips", 0))
@@ -3809,7 +4071,7 @@ def build_prompt(cfg, chat_text, hint, n, lang, history="", photo=None, recent=N
             "Make replying easy and tempting." +
             (" I already sent 2+ unanswered messages: keep it extra light, one smooth last nudge."
              if unanswered >= 2 else ""))
-    if toy:
+    if toy and not extra:
         parts.append(
             "TOY CONTROL: he wants to control my toy" +
             (f" — my {toy['name']}. " if toy["named"] else
@@ -3818,21 +4080,35 @@ def build_prompt(cfg, chat_text, hint, n, lang, history="", photo=None, recent=N
             f"Control is PAID and lasts {toy['minutes']} minutes. Never give it for free and never promise a link before "
             "he tips. The other replies are about it too, each in its own role (yes = excited to let him; question = how "
             "he'd play with me; no = not for free).")
-    if tip:
+    if tip and extra:
+        parts.append("HE JUST TIPPED" + (f" for «{tip['paid']}»" if tip["paid"] else "") + ": one or two happy words of thanks in the yes-reply. Never "
+                     "say his tip is small or not enough.")
+    elif tip:
         parts.append(
             (f"HE JUST PAID for: «{tip['paid']}». It is already paid. yes = thank him and do exactly that for him; question = how he "
              "likes it; decline = do the paid thing happily, the 'not yet' is only about going further; sell = a DIFFERENT next "
              "step for {price}, never the thing he already paid for; private = more of it in private. " if tip["paid"] else
              "HE JUST TIPPED: be happy about it. ") +
             "Never say his tip is small or not enough, never ask why this sum, never 'not for free'.")
-    if bargain:
+    if bargain and extra:
+        parts.append(f"HE HAGGLES or has little money (\u00ab{bargain}\u00bb): my extra stays {extra['price']}. Never lower it, no discount, no 'cheap'; don't shame him.")
+    elif bargain:
         parts.append(
             "HE TALKS ABOUT MONEY: it is too expensive for him or he has little" + (f" («{bargain}»)" if bargain else "") + ". My price "
             "stays. NEVER: a lower price, a discount, 'cheap', 'no extra', 'that's enough', 'keep it short', 'leave whenever', doing "
             "it for less. Don't shame him, don't beg, don't lecture. yes = sweet and understanding, happy he's here, it can wait till "
             "he's ready; question = a light human question (not his budget again if I already asked); decline = the price stays, said "
-            "kindly. sell = some OTHER small treat that a little tip covers, for {price}." + (
-                "" if extra else " private = a tempting picture of what waits there when he's ready, no talk about the price."))
+            "kindly. sell = some OTHER small treat that a little tip covers, for {price}. private = a tempting picture of what waits "
+            "there when he's ready, no talk about the price.")
+    if extra:
+        p, w = extra["price"], "сверху" if ru_chat else "extra"
+        parts.append(
+            "EXTRA IS ON — this overrides everything above about selling. The whole batch is about ONE deal: a PRIVATE show where I "
+            + (f"do this for him: «{wish}»" + (" (my own words in Russian — say it naturally in English)" if _CYR.search(wish) and not ru_chat else "")
+               if wish else "do the exact thing he wants (find his newest wish in the chat and name it; if there is none, say 'ur special wish')") +
+            f". It costs {p} {w} ON TOP of the usual private price. ALL {len(roles)} replies are about this private and this thing, each in its own "
+            f"role. Nothing happens here on cam, no other offers. '{p} {w}' stands in every reply except the question; no other sums" +
+            (f" (only the no-reply may name his {offer})" if offer else "") + ". React to his words too, so it sounds like a talk and not a price list.")
     note, _, style = str(hint or "").partition("style:")
     note, style = note.strip(), style.strip()
     if note and prev:
@@ -3918,10 +4194,9 @@ def build_prompt(cfg, chat_text, hint, n, lang, history="", photo=None, recent=N
            if any(r.get("key") == "decline" for r in roles) else "") +
         "Every reply: fits THIS moment of the chat, 3-16 words, my texting style, "
         "obeys platform rules and my menu. plain ASCII in English part. "
-        + (f"The PRIVATE reply names '{extra['price']} {'сверху' if ru_chat else 'extra'}' and no other sum. {{price}} appears ONLY in the SELL "
-           "reply (keep {price} as is in the translation too): it is a separate sale here on my cam, it never mentions private or "
-           "the extra.\n" if extra else
-           "{price} appears ONLY in the SELL reply (keep {price} as is in the translation too); the PRIVATE "
+        + (f"EXTRA: every reply says it is in private; '{extra['price']} {'сверху' if ru_chat else 'extra'}' in every reply except the QUESTION"
+           + ("; keep {price} as is in the translation too" if extra["price"] == PRICE_SLOT else "; never write {price}") + ".\n" if extra else
+           "{price} appears ONLY in the " + ("YES and the SELL replies" if ask_price else "SELL reply") + " (keep {price} as is in the translation too); the PRIVATE "
            "reply never has a price.\n") +
         "OUTPUT: only JSON, no markdown:\n"
         '{"his_last_message": "...", "his_message_ru": "...", "his_lang": "en", ' +
@@ -4214,6 +4489,8 @@ def _messages(cfg, model, prompt, img=None, prompt_noimg=None):
 
 
 def _http_error(model, status, body):
+    if status in (402, 403, 429) and _KEY_LIMIT_RE.search(str(body)) and not re.search(r"rate.?limit|per (?:minute|second)", str(body), re.I):
+        return RuntimeError(f"{model}: лимит ключа ({status}): {str(body)[:200]}")
     if status == 401:
         return RuntimeError(f"{model}: ключ не подошёл (401) — вставь ключ заново в ⚙")
     if status == 402:
@@ -4259,13 +4536,18 @@ def _stream_once(cfg, model, prompt, px, n, tries=2, stop=None, img=None, prompt
     # дольше ~полминуты нет смысла — пусть отвечает запасная модель
     t_start, hard = time.time(), float(cfg.get("answer_timeout", 35))
     gen0 = req_gen() if gen is None else gen
+    pic, light, use_img = img, 0, False   # light: 0 — как есть, 1 — снимок меньше, 2 — без снимка (только текст)
+    if time.time() - _net["last"] > 45:
+        fresh_connections()
     while True:
         acc = []
         try:
-            messages, use_img = _messages(cfg, model, prompt, img, prompt_noimg)
+            messages, use_img = _messages(cfg, model, prompt if light < 2 else prompt_noimg, pic, prompt_noimg)
+            # первое число — и на подключение, и на каждый кусок отправки; второе — сколько ждать начала ответа
             with _session.post(url, headers=headers, json=_chat_body(cfg, model, messages, True),
-                               stream=True, timeout=(6, int(cfg.get("timeout", 45))),
+                               stream=True, timeout=(6 if not light else 9, min(int(cfg.get("timeout", 45)), int(hard) + 1)),
                                proxies={"http": px, "https": px} if px else None) as r:
+                _net["last"] = time.time()
                 note_balance(r)
                 if r.status_code >= 400:
                     body = r.text[:400]
@@ -4313,7 +4595,21 @@ def _stream_once(cfg, model, prompt, px, n, tries=2, stop=None, img=None, prompt
             if stop is not None and stop():
                 return
             attempt += 1
-            if attempt < tries and ("429" in str(e) or isinstance(e, requests.RequestException)):
+            if is_net_error(e):
+                check_cancel(gen0)
+                fresh_connections()
+                why, kb = net_reason(e), (len(prompt) + len(pic or "")) // 1024
+                if tries > 1 and (light == 0 or (light == 1 and use_img and prompt_noimg is not None)):
+                    light += 1
+                    pic = light_image(img) if img and light == 1 else None
+                    print(f"[сеть] {why} (запрос {kb} КБ) → новое соединение, " + (
+                        "повтор" if not img else "снимок меньше" if light == 1 else "только текст, без снимка"))
+                    events.put(("net", gen0, "связь зависла — отправляю ещё раз" + (", полегче…" if light == 1 else ", только текст…")))
+                    time.sleep(0.4)
+                    continue
+                print(f"[сеть] {why} (запрос {kb} КБ) → не прошло")
+                raise NetFailure(f"{provider_label(model)}: нет связи — {why}") from e
+            if attempt < tries and "429" in str(e):
                 time.sleep(0.8 * (2 ** (attempt - 1)))  # экспоненциальный backoff
                 continue
             raise
@@ -4433,9 +4729,11 @@ def _ask_sequential(cfg, models, prompt, on_partial, n, img=None, prompt_noimg=N
     Причина, почему модель не ответила, пишется в лог и в окно; статистика — в model_stats.json."""
     px = resolve_proxy(cfg)
     errors, skipped = [], []
-    gen0 = req_gen()
+    gen0, dead = req_gen(), []         # dead — сервисы, до которых не достучались: другая модель там же не поможет
     for m in models:
         check_cancel(gen0)             # пока ждали первую модель, пользователь уже сделал новое действие
+        if split_provider(m)[0] in dead:
+            continue
         best, raw, t0, saw = Variants(), "", time.time(), False
         try:
             for kind, val in _stream_once(cfg, m, prompt, px, n, img=img, prompt_noimg=prompt_noimg, gen=gen0):
@@ -4460,14 +4758,25 @@ def _ask_sequential(cfg, models, prompt, on_partial, n, img=None, prompt_noimg=N
             outcome = classify_reply(raw, len(best), n)
         except Cancelled:
             raise                      # новое действие пользователя — запасную модель не спрашиваем
+        except NetFailure as e:        # связь, а не модель: в статистику отказов модели не пишем
+            dead.append(split_provider(m)[0])
+            skipped.append({"model": provider_label(m), "why": "нет связи"})
+            errors.append(str(e))
+            continue
         except Exception as e:
             outcome = e.outcome if isinstance(e, ModelFailure) else classify_error(e)
             raw = getattr(e, "raw", "") or str(e)
         record_outcome(m, outcome, detail=raw[:160])
-        why = OUTCOME_RU.get(outcome, outcome)
+        why = outcome_text(outcome, raw)
         skipped.append({"model": provider_label(m), "why": why})
         errors.append(f"{provider_label(m)}: {why}")
-        print(f"[llm] {m}: {why} → пробую следующую. Ответ: {raw[:120]!r}")
+        print(f"[llm] {m}: {why} → пробую следующую. Ответ: {raw[:200]!r}")
+    if dead:
+        check_cancel(gen0)
+        kind, text = net_diagnose(cfg, dead[0])
+        print(f"[сеть] проверка: {text}")
+        check_cancel(gen0)
+        raise NetFailure("\n".join([text] + [x for x in errors if "нет связи" not in x]))
     raise RuntimeError("\n".join(errors) or "ни одна модель не ответила")
 
 
@@ -4479,7 +4788,22 @@ OUTCOME_RU = {"ok": "ответила", "refused": "отказалась (цен
               "nokey": "нет ключа", "badkey": "ключ не подошёл", "nomoney": "кончились деньги на балансе",
               "truncated": "ответ обрезан", "badjson": "ответ не по формату", "empty": "пустой ответ",
               "error": "ошибка / недоступна", "notfound": "нет такой модели",
-              "noimage": "не видит картинку", "slow": "слишком долго думала"}
+              "noimage": "не видит картинку", "slow": "слишком долго думала", "net": "нет связи",
+              "busy": "перегружена или слишком много запросов (429)",
+              "keylimit": "сработал лимит расхода на самом ключе"}
+_KEY_LIMIT_RE = re.compile(r"(?:spend|spending|consumption|usage|api ?key|key)\b.{0,40}\blimit|\blimit\b.{0,40}\b(?:spend|consumption|api ?key|key)\b", re.I)
+
+
+def outcome_text(outcome, raw=""):
+    """«ошибка / недоступна» ничего не объясняла — показываем код и слова сервиса."""
+    if outcome == "error":
+        m = re.search(r"API (\d{3}): ?(.*)", str(raw), re.S)
+        if m:
+            code, body = int(m.group(1)), m.group(2)
+            w = re.search(r'"(?:message|error|details)"\s*:\s*"([^"]{3,120})', body)
+            return f"{'сбой на стороне сервиса' if code >= 500 else 'сервис отказал'} ({code})" + (f": {w.group(1)}" if w else "")
+        return "ошибка: " + " ".join(str(raw).split())[:90] if raw else OUTCOME_RU["error"]
+    return OUTCOME_RU.get(outcome, outcome)
 _REFUSAL_RE = re.compile(
     r"\b(?:i can(?:'|’)?t|i cannot|i'm sorry|i am sorry|as an ai|i won(?:'|’)?t|i'm not able|i am not able|"
     r"unable to (?:help|assist|create|provide)|not (?:able|allowed) to (?:help|assist|create|write)|"
@@ -4514,6 +4838,14 @@ def classify_error(e):
     t = str(e).lower()
     if isinstance(e, NoKey) or "нет ключа" in t:
         return "nokey"
+    if isinstance(e, NetFailure) or is_net_error(e):
+        return "net"
+    if isinstance(e, requests.exceptions.ReadTimeout) or "read timed out" in t:
+        return "slow"
+    if "лимит ключа (" in t:
+        return "keylimit"
+    if "(429)" in t:
+        return "busy"
     if "(401)" in t or "401" in t and "unauthor" in t:
         return "badkey"
     if "(402)" in t or "insufficient" in t or "balance" in t:
@@ -4635,7 +4967,7 @@ def cache_key(text, hint, cfg):
 
 
 def get_variants(chat_text, img_b64, hint="", force=False, on_partial=None, photo=False, mode=None,
-                 photo_tags=None, gen=None, member_hint="", extra=None, prev=None, who=None):
+                 photo_tags=None, gen=None, member_hint="", extra=None, prev=None, who=None, mine=None):
     """Главная точка входа: память + кэш -> промпт -> модели (или vision для фото).
 
     mode=None — сами решаем: если последние сообщения на экране твои (он молчит) —
@@ -4685,25 +5017,37 @@ def get_variants(chat_text, img_b64, hint="", force=False, on_partial=None, phot
     toy = toy_ask(his_new, cfg)
     if toy and re.search(r"\bcontrol\b", str((paid_item(chat_text or "", cfg) or {}).get("paid", "")), re.I):
         toy = None                     # контроль уже оплачен — не продаём его второй раз
+    foreign = foreign_lang(his_new) if str(lang).lower().startswith("english") else ""
+    if foreign:
+        ru_chat, en_chat = False, True
+        kw.update(ru_chat=ru_chat, en_chat=en_chat)
+    ask_price = next((t for t in reversed([str(x) for x in (state.get("new_him") or [])]) if _PRICE_ASK_RE.search(t)), "") if mode == "reply" and not photo else ""
     if extra and toy and str(extra.get("wish") or "").strip() and not toy_ask([extra["wish"]], cfg):
         toy = None                     # желание для Extra задано руками, и это не контроль игрушки
     wish = extra_wish(extra, his_new, cfg, toy) if extra else ""
     if toy:
         print(f"[игрушка] хочет контроль → {TOYS[toy['key']][0]}, {toy['minutes']} мин"
               + ("" if toy["named"] else " (сам не назвал)"))
+    offer = his_offer(his_new, extra["price"]) if extra else ""
     if extra:
-        print(f"[extra] {extra['price']} за: {wish or 'модель поймёт из чата'}")
+        print(f"[extra] {'цену впишешь сам' if extra['price'] == PRICE_SLOT else extra['price']} за: {wish or 'модель поймёт из чата'}"
+              + (f" · он предлагал {offer}" if offer else ""))
     note_txt = str(hint or "").partition("style:")[0].strip()
     tip = paid_item(chat_text or "", cfg) if mode == "reply" and not photo else None
     bargain = next((t[:120] for t in reversed(his_new) if _BARGAIN_RE.search(t)), "") if mode == "reply" and not photo else ""
-    ctx = {"note": note_txt, "stems": note_stems(note_txt) if note_kind(note_txt) == "ban" else [], "bargain": bargain, "tip": tip, "toy": toy, "extra": extra}
-    kw.update(toy=toy, extra=extra, wish=wish, prev=prev, tip=tip, bargain=bargain, who=who)
+    if mine:
+        print(f"[стороны] твои строки: {len(mine)} — модель на них не отвечает")
+    ctx = {"ask_price": ask_price, "note": note_txt, "stems": note_stems(note_txt) if note_kind(note_txt) == "ban" else [], "bargain": bargain, "tip": tip, "toy": toy, "extra": extra}
+    kw.update(toy=toy, extra=extra, wish=wish, prev=prev, tip=tip, bargain=bargain, who=who, offer=offer, mine=mine, ask_price=ask_price, foreign=foreign)
     show, roles_now, seed = on_partial, roles_cfg(cfg, mode), len(chat_text or "")
 
     def polish(vs):                    # одинаково для кусочков ответа и для готового — текст на карточке не скачет
-        sale_fix(vs, roles_now, toy, extra, ru_chat)
+        sale_fix(vs, roles_now, toy, extra, ru_chat, offer)
+        if extra:                      # {price} и концовки «Продажи» тут не трогаем: сумма уже на месте во всех ответах
+            vs[:] = [tidy_reply(v, "sell") for v in vs]
+            return vs
         for i, r in enumerate(roles_now[:len(vs)]):
-            vs[i] = tidy_reply(vs[i], r.get("key", ""))
+            vs[i] = tidy_reply(vs[i], "sell" if ask_price and r.get("key") == "agree" else r.get("key", ""))
             if r.get("key") in ("sell", "offer") and not toy:
                 vs[i] = vary_end(vs[i], seed)
         return vs
@@ -4741,7 +5085,7 @@ def get_variants(chat_text, img_b64, hint="", force=False, on_partial=None, phot
         if bad:
             print("[проверка] переписываю: " + "; ".join(f"{i + 1} — {w}" for i, w in bad.items()))
             try:
-                fixed = polish(repair_replies(variants, roles_now, bad, chat_text, cfg, ctx, ru_chat))
+                fixed = polish(repair_replies(variants, sale_roles(roles_now, toy, extra, wish, ru_chat, offer), bad, chat_text, cfg, ctx, ru_chat))
                 still = reply_problems(fixed, roles_now, ctx)
                 for i in bad:
                     if i not in still and len(str(fixed[i]).strip()) >= 3:
@@ -4753,8 +5097,8 @@ def get_variants(chat_text, img_b64, hint="", force=False, on_partial=None, phot
                 print(f"[проверка] оставляю как есть: {type(e).__name__}: {str(e)[:100]}")
             check_cancel(gen)
     for i, r in enumerate(roles_cfg(cfg, mode)):
-        if extra and r.get("key") == "private":
-            pass                                       # сумма уже на месте (Extra)
+        if extra:
+            pass                                       # сумма уже на месте (Extra), {price} здесь не нужен
         elif r.get("key") == "private" and i < len(variants) and PRICE_SLOT in variants[i]:
             variants[i] = strip_price(variants[i])     # модель всё же вписала цену в приват — убираем
         elif r.get("key") == "sell" and i < len(variants) and PRICE_SLOT not in variants[i]:
@@ -4765,14 +5109,14 @@ def get_variants(chat_text, img_b64, hint="", force=False, on_partial=None, phot
             variants[i] = ensure_price_slot(variants[i])
         if r.get("key") in ("sell", "offer") and i < len(variants):
             variants[i] = soften_sell(variants[i])         # без «…rn» / «right now» в конце
-    variants.meta["violations"] = [rules_guard(v, cfg, (extra or {}).get("price", "")) for v in variants]
+    variants.meta["violations"] = [rules_guard(v, cfg, [x for x in ((extra or {}).get("price", ""), offer) if x]) for v in variants]
     variants.meta["mode"] = mode
     variants.meta["who"] = " · ".join(x for x in (who.get("nick", ""), ", ".join(KINDS[k][0] for k in who.get("kinds", [])),
                                                   str(variants.meta.get("about_him") or who.get("about", "")),
                                                   f"помню {history.count(chr(10)) + 1} строк раньше" if history else "") if x)
     variants.meta["kinds"] = list(who.get("kinds", []))
     if extra:
-        variants.meta["extra"] = extra["price"] + (f" за {wish}" if wish else "")
+        variants.meta["extra"] = ("цена вручную" if extra["price"] == PRICE_SLOT else extra["price"]) + (f" за {wish}" if wish else "")
     if toy:
         variants.meta["toy"] = TOYS[toy["key"]][0]
     variants.meta["unanswered"] = state["unanswered"]
@@ -4786,6 +5130,8 @@ def get_variants(chat_text, img_b64, hint="", force=False, on_partial=None, phot
         if not got or not (got in real or real in got):
             variants.meta["his_last_message"] = last
             variants.meta.pop("his_message_ru", None)   # переведём заново его настоящее сообщение
+    if mine and not (state.get("new_him") or (mode == "bait" and state.get("last_him"))):     # его строк нет — показывать «он пишет» нечего
+        variants.meta["his_last_message"] = variants.meta["his_message_ru"] = variants.meta["he_wants"] = ""
     his = str(variants.meta.get("his_last_message") or "")
     if cyr_as_latin(his):   # модель переписала мусор OCR («OYeHb XoYy») — показываем её перевод, а не мусор
         ru_his = str(variants.meta.get("his_message_ru") or "")
@@ -4794,7 +5140,7 @@ def get_variants(chat_text, img_b64, hint="", force=False, on_partial=None, phot
         variants.meta["note"] = str(hint).partition("style:")[0].strip()
     if str(lang).lower().startswith("english+ru"):
         try:
-            normalize_lang(variants, chat_text or "")
+            normalize_lang(variants, chat_text or "", foreign)
             ensure_translations(variants, chat_text or "", cfg)
         except Exception as e:
             print(f"[перевод] {type(e).__name__}: {e}")
@@ -4861,6 +5207,10 @@ _MEMBERS = {"data": None, "lock": threading.Lock()}
 _PRIV_WITH = re.compile(r"private (?:conversation|chat|messages?) with\s+@?([A-Za-z0-9_.\-]{3,30})", re.I)
 _NICK_STOP = {"you", "user", "users", "tipped", "translate", "online", "offline", "today", "yesterday", "new",
               "private", "chat", "message", "messages", "show", "goal", "elite", "king", "notice", "lovense", "lush"}
+# ласковые слова из твоих же сообщений («hihi darling») — это не ник
+_PET_NAMES = set("darling baby babe bby bb bae honey hon hun hunny huney sweetie sweety sweetheart sweets love lover lovely loves daddy papi papa dear "
+                 "dearest sexy handsome cutie cute bunny bunnies boss stud sir mister master goddess queen princess angel amor bebe schatz liebling "
+                 "guys boys everyone friend hello hihi hiii heyy thanks thxx thxxx thxxxx mami mommy beautiful gorgeous".split())
 
 
 def _members():
@@ -4868,7 +5218,11 @@ def _members():
         try:
             with open(MEMBERS_PATH, encoding="utf-8") as f:
                 d = json.load(f)
-            _MEMBERS["data"] = d if isinstance(d, dict) else {}
+            d = d if isinstance(d, dict) else {}
+            for k in [k for k in d if k in _PET_NAMES and not d[k].get("note")]:      # «darling» попал в мемберы из твоего сообщения
+                d.pop(k)
+                threads.db.forget(k) if threads.db else None
+            _MEMBERS["data"] = d
         except Exception:
             _MEMBERS["data"] = {}
     return _MEMBERS["data"]
@@ -4880,8 +5234,38 @@ def _nick_ok(n, cfg):
         return ""
     low = n.lower()
     mine = my_nick_set(cfg) | {str((cfg.get("persona") or {}).get("name", "")).lower()}
-    if low in mine or low in _NICK_STOP or ignored_nick(low, cfg):
+    if low in mine or low in _NICK_STOP or low in _PET_NAMES or ignored_nick(low, cfg):
         return ""
+    return full_nick(n)
+
+
+def full_nick(n):
+    """Сайт обрезал длинный ник («LongNickna...»): находим полный среди знакомых. А если сначала видели обрезанный,
+    а теперь полный — переименовываем, чтобы карточка и переписка были одни."""
+    cut = re.fullmatch(r"(.{6,}?)(?:\.{2,}|…)", n)
+    base = (cut.group(1) if cut else n).lower().rstrip(".")
+    with _MEMBERS["lock"]:
+        d = _members()
+        if cut:
+            full = {k for k, r in d.items() if k.startswith(base) and not r.get("cut")} | {
+                k for k in (threads.db.nicks(base) if threads.db else []) if not k.endswith("..")}
+            if len(full) == 1:
+                k = full.pop()
+                return (d.get(k) or {}).get("nick") or k
+            return cut.group(1) + "..."
+        if n.lower() not in d:
+            old = [k for k in d if k.endswith("...") and len(k) >= 9 and base.startswith(k[:-3])]
+            if len(old) == 1:
+                r = d.pop(old[0])
+                r["nick"] = n
+                d[n.lower()] = r
+                _members_save(d)
+                if threads.db:
+                    threads.db.rename(old[0], n)
+                for t in threads.items:
+                    if t["nick"].lower() == old[0]:
+                        t["nick"] = n
+                print("[мемберы] обрезанный ник дополнен до полного")
     return n
 
 
@@ -5120,6 +5504,7 @@ class ChatDB:
         c.execute("PRAGMA synchronous=NORMAL")
         c.execute("CREATE TABLE IF NOT EXISTS lines(id INTEGER PRIMARY KEY, nick TEXT, ts REAL, who TEXT, text TEXT, k TEXT)")
         c.execute("CREATE INDEX IF NOT EXISTS by_nick ON lines(nick, id)")
+        c.execute("CREATE TABLE IF NOT EXISTS sent(id INTEGER PRIMARY KEY, ts REAL, text TEXT)")
         c.commit()
         return c
 
@@ -5174,6 +5559,29 @@ class ChatDB:
         r = self._run(lambda c: c.execute("SELECT COUNT(*), MIN(ts) FROM lines WHERE nick=?", (nick.lower(),)).fetchone(),
                       None) if nick and os.path.exists(self.path) else None
         return (int(r[0]), float(r[1] or 0)) if r else (0, 0.0)
+
+    def add_sent(self, text):
+        """Что ты отправила через бота — чтобы и после перезапуска не принять своё сообщение за его."""
+        def fn(c):
+            c.execute("INSERT INTO sent(ts, text) VALUES(?,?)", (time.time(), str(text)[:400]))
+            c.execute("DELETE FROM sent WHERE id <= (SELECT MAX(id) FROM sent) - 400")
+        self._run(fn)
+
+    def sent(self, n=200, days=5):
+        r = self._run(lambda c: c.execute("SELECT text FROM sent WHERE ts > ? ORDER BY id DESC LIMIT ?",
+                                          (time.time() - days * 86400, n)).fetchall(), []) if os.path.exists(self.path) else []
+        return [x[0] for x in reversed(r or [])]
+
+    def nicks(self, start):
+        """Ники, которые начинаются так же (обрезанный сайтом «LongNickn...»)."""
+        q = str(start).lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        r = self._run(lambda c: c.execute("SELECT DISTINCT nick FROM lines WHERE nick LIKE ? ESCAPE '\\' LIMIT 5", (q,)).fetchall(),
+                      []) if os.path.exists(self.path) else []
+        return [x[0] for x in r or []]
+
+    def rename(self, old, new):
+        if old and new and os.path.exists(self.path):
+            self._run(lambda c: c.execute("UPDATE lines SET nick=? WHERE nick=?", (new.lower(), old.lower())))
 
     def set_who(self, nick, keys, who):
         if nick and keys:
@@ -5266,11 +5674,15 @@ class Threads:
             best = max(hits, key=lambda i: hits[i])
             return next(t for t in live if t["id"] == best)
 
-    def fix_sides(self, text, th, sure=True):
-        """Чья строка: сначала факты (ты отправляла; раньше он это писал), потом — если уверенности нет — это он."""
+    def fix_sides(self, text, th, sure=True, mine=()):
+        """Чья строка: сначала факты (ты отправляла; отмечено «Это моё»; раньше он это писал), потом — если уверенности нет — это он."""
         his = [q for w, _, q in (th or {}).get("lines", []) if w == "HIM"]
+        marked = set((th or {}).get("mine") or ()) | (set() if sure else set(mine))
         out = []
         for w, t in parse_transcript(text):
+            if w == "HIM" and self._bare(t) in marked:
+                out.append("ME: " + t)
+                continue
             if w == "ME" and not memory.is_mine(t):
                 k = self._bare(t)
                 if (len(k) >= 6 and any(self._same(k, q) for q in his)) or not sure:
@@ -5332,12 +5744,16 @@ class Threads:
             out.append(f"{w}: {t}")
         return "\n".join(out)
 
-    def flip_to_him(self, th, keys):
-        """«Это он написал»: поправить сторону и в памяти, и на диске."""
+    def flip(self, th, keys, who):
+        """«Это моё» / «Это он написал»: поправить сторону и в памяти, и на диске."""
         if th:
-            th["lines"] = [("HIM" if k in keys else w, t, k) for w, t, k in th["lines"]]
+            th["lines"] = [(who if k in keys else w, t, k) for w, t, k in th["lines"]]
+            th["mine"] = (set(th.get("mine") or ()) | set(keys)) if who == "ME" else set(th.get("mine") or ()) - set(keys)
             if self.db:
-                self.db.set_who(th["nick"], keys, "HIM")
+                self.db.set_who(th["nick"], keys, who)
+
+    def flip_to_him(self, th, keys):
+        self.flip(th, keys, "HIM")
 
     def forget(self, nick):
         with self._lock:
@@ -5374,6 +5790,18 @@ class Threads:
 
 
 threads = Threads(ChatDB(CHATS_PATH))
+
+
+def restore_sent():
+    """При запуске: что ты отправляла в последние дни. Раньше после перезапуска бот принимал это за его сообщения."""
+    try:
+        old = threads.db.sent()
+        if old:
+            with memory._lock:
+                memory.sent_log = (old + getattr(memory, "sent_log", []))[-400:]
+            print(f"[память] твоих недавних сообщений: {len(old)}")
+    except Exception as e:
+        print(f"[память] недавние сообщения не прочитались: {type(e).__name__}: {e}")
 
 
 def member_forget(nick):
@@ -5557,7 +5985,11 @@ def translate_many(texts, tl="ru", cfg=None):
                     save(i, p)
             break
         except Exception as e:
-            print(f"[перевод] Google (1) не ответил: {type(e).__name__}" + (" — повтор" if attempt == 0 else ""))
+            code = getattr(getattr(e, "response", None), "status_code", "")
+            print(f"[перевод] Google (1) не ответил: {type(e).__name__}" + (f" {code}" if code else "")
+                  + (" — повтор" if attempt == 0 and code not in (403, 429) else ""))
+            if code in (403, 429):         # отказал, а не завис — повтор тем же адресом только тратит время
+                break
             time.sleep(0.7)
     todo = [i for i in todo if not out[i]]
     if todo:                                      # 2) запасной адрес Google: по q на строку
@@ -5586,10 +6018,27 @@ def translate_many(texts, tl="ru", cfg=None):
     return out
 
 
+def to_casual_en(texts, cfg):
+    """Ответы пришли только по-русски → английский, каким она пишет. Google переводил дословно («do the right thing for
+    you», «Im all flowing for you»), поэтому сначала просим модель (≈$0.0002), Google — если она не ответила."""
+    out = [""] * len(texts)
+    if cfg.get("translate_llm", True) and str(cfg.get("translate", "auto")).lower() != "google":
+        try:
+            out = [x if x and not _mostly_ru(x) else "" for x in llm_translate(texts, "en", cfg)]
+        except Exception as e:
+            print(f"[перевод] модель не переписала: {type(e).__name__}: {str(e)[:120]}")
+    miss = [i for i, x in enumerate(out) if not x.strip()]
+    if miss:
+        for i, x in zip(miss, translate_many([texts[i] for i in miss], "en", cfg)):
+            out[i] = x
+    return out
+
+
 def llm_translate(texts, tl, cfg):
     """Короткий запрос к выбранной модели: JSON-массив переводов в том же порядке."""
     lang = "Russian (natural casual texting, a girl writes; keep {price} as is)" if tl == "ru" else \
-        "English (casual lowercase texting, keep {price} as is)"
+        ("English the way a flirty cam girl texts: lowercase, short, simple words, u / ur / im / ill, natural slang, no apostrophes, no dots at "
+         "the end. Keep the meaning and the heat, but never word for word if it sounds stiff. Keep {price} and all numbers as they are")
     prompt = (f"Translate each line into {lang}. Reply with ONLY a JSON array of strings, same order, "
               "same count, nothing else.\n" + json.dumps(texts, ensure_ascii=False))
     for model in usable_models(cfg)[:2]:
@@ -5811,12 +6260,12 @@ def chat_is_english(chat_text):
     return lat >= 8 or (bool(words) and all(w in _CHAT_WORDS for w in words))
 
 
-def normalize_lang(variants, chat_text):
+def normalize_lang(variants, chat_text, foreign=""):
     """Русский чат → в вариантах оставляем только русский текст (его и печатаем)."""
     meta = variants.meta
     his = str(meta.get("his_last_message") or "")
     en_chat = chat_is_english(chat_text) and not chat_is_russian(chat_text)
-    ru = not en_chat and (str(meta.get("his_lang") or "").lower().startswith("ru") or chat_is_russian(chat_text)
+    ru = not foreign and not en_chat and (str(meta.get("his_lang") or "").lower().startswith("ru") or chat_is_russian(chat_text)
                           or (_mostly_ru(his) and len(_CYR.findall(his)) >= 4))
     meta["reply_lang"] = "ru" if ru else "en"
     if not ru:
@@ -5920,9 +6369,9 @@ def ensure_translations(variants, chat_text, cfg):
         jobs["his"] = his
     for i, v in enumerate(variants):
         en, sep, ru = str(v).partition(" / ")
-        if meta.get("reply_lang") == "en" and _mostly_ru(en):
-            # английский чат, а вариант только по-русски — переводим на английский, русский оставляем подсказкой
-            to_en[i] = (ru.strip() if sep and _mostly_ru(ru) else en.strip())
+        if meta.get("reply_lang") == "en" and (_mostly_ru(en) or (sep and _mostly_ru(ru) and foreign_lang([en]))):
+            # английский чат, а вариант только по-русски (или по-испански) — переписываем на английский, русский — подсказкой
+            to_en[i] = tidy_reply(ru.strip() if sep and _mostly_ru(ru) else en.strip(), "sell")
         elif en.strip() and not _mostly_ru(en) and not _good_ru(ru):
             jobs[i] = tr_ready(en.strip())
         elif sep and _good_ru(ru):
@@ -5931,7 +6380,7 @@ def ensure_translations(variants, chat_text, cfg):
         return
     fix = lambda t: t.replace("{ price }", "{price}").replace("{цена}", "{price}").replace("{Цена}", "{price}")  # noqa: E731
     res = dict(zip(jobs.keys(), translate_many(list(jobs.values()), "ru", cfg))) if jobs else {}
-    res_en = dict(zip(to_en.keys(), translate_many(list(to_en.values()), "en", cfg))) if to_en else {}
+    res_en = dict(zip(to_en.keys(), to_casual_en(list(to_en.values()), cfg))) if to_en else {}
     if res.get("his"):
         meta["his_message_ru"] = res["his"]
     for i in range(len(variants)):
@@ -6996,6 +7445,7 @@ class App:
         self.root.after(3000, self.auto_watch)
         self.root.after(9000, self.update_startup)
         self.root.after(6000, cyr_prepare_async)
+        restore_sent()
 
     # --- плавающий шар ---
     def make_bubble(self):
@@ -7384,6 +7834,8 @@ class App:
                     self.show_partial(payload)
                 elif kind == "result" and rid == self.req_id:
                     self.show_variants(payload)
+                elif kind == "net" and rid == REQ_GEN[0]:
+                    self.on_net(payload)
                 elif kind == "error" and rid == self.req_id:
                     self.show_error(payload)
         except queue.Empty:
@@ -7637,15 +8089,19 @@ class App:
     def on_captured(self, rid, text, unchanged, photo=False, png=None):
         if rid != self.req_id:
             return
+        self._mine_lines = []
         try:
             text, top_nick = tidy_transcript(text)
             if top_nick and not getattr(self, "_ocr_member", ""):
                 self._ocr_member = top_nick
             nick = detect_member(text, load_cfg(), header=getattr(self, "_ocr_member", ""))
             th, sure = threads.find(text, nick), getattr(self, "_ocr_sure", True)
-            fixed = threads.fix_sides(text, th, sure)
+            recent = {k for k, ts in getattr(self, "_mine_recent", {}).items() if time.time() - ts < 1800}
+            fixed = threads.fix_sides(text, th, sure, recent)
+            marked = recent | set((th or {}).get("mine") or ())
+            self._mine_lines = [t for w, t in parse_transcript(fixed) if w == "ME" and Threads._bare(t) in marked]
             if fixed != text:
-                print("[стороны] " + ("эту строку раньше писал он" if sure else "мелкий снимок: твоё это или нет — не видно, считаю, что пишет он"))
+                print("[стороны] " + ("эту строку ты отметил своей" if self._mine_lines else "эту строку раньше писал он" if sure else "мелкий снимок: твоё это или нет — не видно, считаю, что пишет он"))
                 text = fixed
             self.thread = threads.update(th, text, nick) if text.strip() or nick else None
         except Exception as e:
@@ -7717,6 +8173,7 @@ class App:
             self.photo_mode = False
         self.req_id += 1
         rid = self.req_id
+        self._net_auto = not getattr(self, "_net_try", False)   # сам повторяю только один раз подряд
         gen = new_generation()   # прошлый запрос (если ещё идёт) обрывается — не платим за ненужный ответ
         self._last_err = ""  # новая попытка — чистим накопленные ошибки
         self._meta = {}      # предупреждения прошлого ответа к новым вариантам не относятся
@@ -7728,6 +8185,9 @@ class App:
 
         png = self.png
         photo = self.photo_mode
+        mine = list(getattr(self, "_mine_lines", []) or [])
+        if mine and not photo and not getattr(self, "_ocr_sure", True):
+            png = None                 # на мелком снимке сторон не видно: картинка снова убедила бы модель, что пишет он
         member_hint = "" if photo else (getattr(self, "_ocr_member", "") or (getattr(self, "thread", None) or {}).get("nick", "")
                                        or same_chat_nick(text, getattr(self, "_chat_mem", None)))
         tags = list(getattr(self, "_photo_tags", []) or []) if photo else []
@@ -7745,7 +8205,7 @@ class App:
             try:
                 vs, dt = get_variants(text, png, hint, force=force, photo=photo, mode=mode, photo_tags=tags,
                                       on_partial=lambda v: events.put(("progress", rid, v)), gen=gen,
-                                      member_hint=member_hint, extra=extra, prev=prev,
+                                      member_hint=member_hint, extra=extra, prev=prev, mine=mine,
                                       who=thread_view(th, text, str(hint).partition("style:")[0]))
                 threads.learn(th, getattr(vs, "meta", None))
                 nick = (getattr(vs, "meta", None) or {}).get("member") or ""
@@ -7754,10 +8214,29 @@ class App:
                 events.put(("result", rid, (vs, dt)))
             except Cancelled:
                 print("[llm] прошлый запрос отменён — есть новый")
+            except NetFailure as e:
+                events.put(("error", rid, NetText(e)))
             except Exception as e:
                 events.put(("error", rid, str(e)))
 
+        self._again = lambda: self.run(hint, precomputed=precomputed, force=force, mode=mode)
         threading.Thread(target=work, daemon=True).start()
+
+    def on_net(self, text):
+        """Пока ждём: видно, что бот не завис, а борется со связью."""
+        if self._loading:
+            self.set_body([("⏳ " + text, None)])
+
+    def net_again(self, rid):
+        """Связь пропала — один раз повторяем сами, если окно с ошибкой всё ещё открыто."""
+        if rid != self.req_id or self._dismissed or not callable(getattr(self, "_again", None)):
+            return
+        print("[сеть] повторяю сам")
+        self._net_try = True
+        try:
+            self._again()
+        finally:
+            self._net_try = False
 
     # --- автоследение: новые сообщения сами обновляют подсказки ---
     def auto_watch(self):
@@ -7885,16 +8364,17 @@ class App:
     def set_extra(self, price, wish=""):
         """Доплата за желание в привате. "" — убрать. Действует, пока на экране этот чат («Ещё» её помнит)."""
         old = getattr(self, "_extra", None)
-        self._extra = {"price": price, "wish": wish} if price else None
+        self._extra = {"price": price or PRICE_SLOT, "wish": wish} if price or wish else None     # только желание — сумму впишешь сам
         if price:
             self._extra_last = price
-            log_action("EXTRA", price + (f" за {wish}" if wish else ""))
+        if self._extra:
+            log_action("EXTRA", (price or "сумму впишу сам") + (f" за {wish}" if wish else ""))
         if getattr(self, "web_ok", False) and (old or self._extra):
             self.web_send(self._extra_msg())
 
     def _extra_msg(self):
         x = getattr(self, "_extra", None) or {}
-        return {"op": "extra", "price": x.get("price", ""), "wish": x.get("wish", ""),
+        return {"op": "extra", "price": "" if x.get("price") == PRICE_SLOT else x.get("price", ""), "wish": x.get("wish", ""), "on": bool(x),
                 "last": getattr(self, "_extra_last", "")}
 
     def drop_note(self):
@@ -7924,18 +8404,39 @@ class App:
         except (tk.TclError, AttributeError):
             pass
 
-    def mark_last_him_mine(self):
-        """«это моё»: бот принял твоё сообщение за его. Запоминаем и пересчитываем."""
-        msgs = parse_transcript(self.chat_text)
-        last = next((t for w, t in reversed(msgs) if w == "HIM"), "")
-        if not last:
+    def mark_last_him_mine(self, which=None):
+        """«Это моё»: бот принял твоё сообщение за его. which — номер строки в карточке «Он пишет» или "all"; None — последняя
+        (на мелком снимке, где сторон не видно, — все сразу). Строка становится твоей везде: в тексте, в переписке, на диске."""
+        block = his_block(self.chat_text)
+        if not block:
             return
-        memory.mark_mine(last)
-        fixed = "\n".join(("ME: " + t) if (w == "HIM" and memory.is_mine(t)) else ((w + ": " if w else "") + t)
-                          for w, t in msgs)
-        self.chat_text = fixed
-        print(f"[память] это твоё сообщение, запомнила: {last[:60]!r}")
-        self.run(self.instr_value(), precomputed=fixed, force=True)
+        if which is None:
+            take = block if len(block) > 1 and not getattr(self, "_ocr_sure", True) else block[-1:]
+        elif which == "all":
+            take = block
+        elif isinstance(which, int) and 0 <= which < len(block):
+            take = [block[which]]
+        else:
+            return
+        idx, mine = {i for i, _ in take}, [t for _, t in take]
+        msgs = [("ME" if i in idx else w, t) for i, (w, t) in enumerate(parse_transcript(self.chat_text))]
+        for t in mine:
+            if len(_norm_line(t)) >= 6:            # «hi», «ok» в общий список не кладём: так пишет и он
+                memory.mark_mine(t)
+        keys = {Threads._bare(t) for t in mine}
+        now = time.time()
+        self._mine_recent = {k: ts for k, ts in getattr(self, "_mine_recent", {}).items() if now - ts < 1800}
+        self._mine_recent.update({k: now for k in keys})
+        threads.flip(getattr(self, "thread", None), keys, "ME")
+        self._mine_lines = list(getattr(self, "_mine_lines", [])) + mine
+        self.chat_text = "\n".join((w + ": " if w else "") + t for w, t in msgs)
+        self._last_text = self.chat_text.strip()
+        print(f"[память] это твоё, а не его: {len(mine)} сообщ. — " + " | ".join(repr(t[:40]) for t in mine))
+        log_action("ЭТО МОЁ", " | ".join(mine)[:200])
+        # последнее слово за тобой → он ещё не ответил: не отвечаем на своё, а придумываем, как его вернуть в разговор
+        last = next((w for w, _ in reversed(msgs) if w in ("ME", "HIM", "TIP")), "")
+        self.run(self.instr_value(), precomputed=self.chat_text, force=True,
+                 mode=None if getattr(self, "_extra", None) else "bait" if last == "ME" else "reply")
 
     def mark_last_me_his(self):
         """«Это он написал»: бот принял его сообщение за твоё — поправить, запомнить и ответить ему."""
@@ -7945,9 +8446,13 @@ class App:
             k -= 1
         text = "\n".join((f"{w}: " if w else "") + t for w, t in msgs[:k] + [("HIM", t) for _, t in msgs[k:]])
         self.chat_text = text
-        th = getattr(self, "thread", None)
+        th, keys = getattr(self, "thread", None), {Threads._bare(t) for _, t in msgs[k:]}
         if th:
-            threads.flip_to_him(th, {Threads._bare(t) for _, t in msgs[k:]})
+            threads.flip_to_him(th, keys)
+        for _, t in msgs[k:]:
+            memory.unmark_mine(t)
+        self._mine_recent = {q: ts for q, ts in getattr(self, "_mine_recent", {}).items() if q not in keys}
+        self._mine_lines = [t for t in getattr(self, "_mine_lines", []) if Threads._bare(t) not in keys]
         self.run(self.instr_value(), precomputed=text, force=True, mode="reply")
 
     def who_set(self, tid):
@@ -8428,7 +8933,7 @@ class App:
             role = roles[i] if i < len(roles) else {}
             if viol is None:
                 # вариант ещё пишется (финальной проверки нет): проверяем сразу — его можно нажать уже сейчас
-                if role.get("key") == "private" and PRICE_SLOT in en:
+                if role.get("key") == "private" and PRICE_SLOT in en and not getattr(self, "_extra", None):
                     en = strip_price(en)
                 w = rules_guard(en, cfg, (getattr(self, "_extra", None) or {}).get("price", ""))
             else:
@@ -8517,7 +9022,8 @@ class App:
                 and not his_is_photo_note(meta)):
             items.append({"type": "note", "kind": "he", "label": "ЕГО ПОСЛЕДНЕЕ" if meta.get("mode") == "bait" else "ОН ПИШЕТ",
                           "text": "«" + _lines(meta.get('his_message_ru') or meta.get('his_orig')) + "»",
-                          "orig": _lines(meta.get("his_orig") or ""), "mine_action": self.mark_last_him_mine})
+                          "orig": _lines(meta.get("his_orig") or ""), "mine_action": self.mark_last_him_mine,
+                          "mine_lines": [t for _, t in his_block(self.chat_text)]})
         if meta.get("allowed") is False and meta.get("he_wants"):
             items.append({"type": "note", "kind": "warn",
                           "text": f"⚠ просит то, чего нет в меню / запрещено: {meta.get('he_wants')}"})
@@ -8565,7 +9071,13 @@ class App:
         self._last_err = "\n".join(parts)
         low = self._last_err.lower()
         tip = ""
-        if "нет ключа" in low:
+        net = isinstance(msg, NetText)
+        if net:
+            tip = ("Повторю сам через 8 секунд." if getattr(self, "_net_auto", False) else
+                   "Снова не прошло. Переподключи интернет (или VPN, если включён) и нажми «Ещё».")
+        elif "лимит расхода" in low:
+            tip = "Лимит стоит на самом ключе: сайт Venice → Settings → API → твой ключ. Подними его или убери, затем «Ещё»."
+        elif "нет ключа" in low:
             tip = "Открой ⚙ (шестерёнка вверху), вставь ключ Venice или OpenRouter и нажми «Сохранить», затем «Ещё»"
         elif "401" in self._last_err or "unauthorized" in low or "ключ не подошёл" in low:
             tip = "Сервис не принял ключ. Создай новый ключ на сайте и вставь его в ⚙ целиком, без пробелов."
@@ -8578,7 +9090,10 @@ class App:
             tip = "Модель отказалась (403). В ⚙ выбери модель Venice с пометкой Uncensored."
         elif "vpn" in low or "proxy" in low or "connection" in low or "timed out" in low:
             tip = "Нет связи с сервисом. Проверь интернет и нажми «Ещё»."
-        items = [{"type": "note", "kind": "error", "text": "Ошибка: " + self._last_err[:600]}]
+        if net and getattr(self, "_net_auto", False):
+            rid = self.req_id
+            self.root.after(8000, lambda: self.net_again(rid))
+        items = [{"type": "note", "kind": "error", "text": ("" if net else "Ошибка: ") + self._last_err[:600]}]
         if tip:
             items.append({"type": "note", "kind": "warn", "text": "→ " + tip})
         if self.ocr_notice():
@@ -8613,6 +9128,7 @@ class App:
         log_action(f"НАПЕЧАТАНО: вариант {i + 1}" + (f" ({role})" if role else "")
                    + (" — твой исправленный" if self._edited(i) else ""), paste_text)
         memory.add_sent(paste_text)    # бот помнит, что ты уже ответила
+        threads.db.add_sent(paste_text) if threads.db else None
         threads.sent(getattr(self, "thread", None), paste_text)
         self._dismissed = True         # поздний ответ/перевод не вытащит окно поверх чата
         self.hide_for_typing()
@@ -8691,6 +9207,7 @@ class App:
             pass
         self._last_paste = text
         memory.add_sent(text)
+        threads.db.add_sent(text) if threads.db else None
         # варианты остаются на экране — ничего не закрываем и не прячем
 
     def _auto_paste(self, paste_text, to_target=True, secs=None, label=None):
@@ -9138,6 +9655,8 @@ class WebApp(App):
         elif op == "race":
             save_cfg({"race": bool(msg.get("value"))})
             self._mp_show_current()
+        elif op == "mine":                 # «Это моё»: какая именно строка (номер) или все
+            self.mark_last_him_mine(msg.get("which"))
         elif op == "action":
             fn = self._web_actions.get(msg.get("id"))
             if fn:
@@ -9203,7 +9722,7 @@ class WebApp(App):
             self.web_send(set_budget(msg))
         elif op == "extra_set":
             price, wish = extra_price(msg.get("price")), " ".join(str(msg.get("wish") or "").split())[:80]
-            bad = "Впиши сумму цифрами, например 300" if not price else extra_wish_problem(wish) or (
+            bad = "Впиши сумму цифрами, например 300" if not price and (str(msg.get("price") or "").strip() or not wish) else extra_wish_problem(wish) or (
                 "" if (self.chat_text or self.png) else "Сначала выдели чат, потом Extra")
             if bad:
                 self.web_send({"op": "toast", "tone": "warn", "text": bad})
