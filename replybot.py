@@ -65,7 +65,7 @@ except Exception:
     user32 = None
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-APP_VERSION = "7.1.0"      # номер СБОРКИ для обновлений — только растёт (боты 6.x сравнивают именно его)
+APP_VERSION = "7.1.1"      # номер СБОРКИ для обновлений — только растёт (боты 6.x сравнивают именно его)
 
 
 def display_ver(v):
@@ -82,6 +82,8 @@ def display_ver(v):
 APP_DISPLAY = display_ver(APP_VERSION)   # «1.0.0» — в окне, меню, логах
 # история обновлений (Настройки → «Обновления») — новые сверху, по строчке
 CHANGELOG = [
+    ("1.1.1", "Логика разговора: бот смотрит, что уже было сказано, и делает следующий шаг, а не зовёт в приват одной и той же фразой; "
+              "пять ответов — пять разных мыслей, в том числе с Extra; «приятно познакомиться» больше не «встреча вживую»"),
     ("1.1.0", "Связь: зависшая отправка повторяется сама и легче, вместо «ошибка / недоступна» — причина; «Это моё» больше не "
               "отвечает на твоё сообщение; Extra — все ответы про приват и торг; на вопрос о цене — цена; живой английский иностранцам"),
     ("1.0.10", "Extra — только в «Привате»; «Продажа» всегда здесь, на камеру, со своей ценой"),
@@ -2819,43 +2821,28 @@ def split_en_ru(text):
 
 DEFAULT_ROLES = [
     {"key": "agree", "label": "Да",
-     "instr": "AGREE: says yes and goes along with exactly what he said or wants, eager and warm. "
+     "instr": "YES: I go along with what he said or wants, warm and real, and move the talk one step further. "
               "If what he wants is banned or not on my menu, happily offer the closest thing I DO instead. "
               "If he asks me to show or do something and there is no tip for it: a hot yes to the idea, as something I'd "
-              "love to do for him — never that I'm already doing it for free. "
-              "Never promise anything I don't do."},
+              "love to do for him — never that I'm already doing it for free. Never promise anything I don't do."},
     {"key": "question", "label": "Вопрос",
-     "instr": "QUESTION: a tiny reaction + ONE real question TO HIM that ends with '?' and moves the chat forward: "
-              "about him, what he sent or what he wants (how he wants it, details, his taste, what he'd do). "
-              "Never about my own body, never a lazy 'what do u want', never ask back what he just asked or already told me, "
-              "never the worn-out 'slow or rough / slow or deep' choice."},
+     "instr": "QUESTION: a tiny reaction + ONE real question TO HIM that ends with '?'. It grows out of his last words, so it would "
+              "make no sense in another chat. Never about my own body, never a lazy 'what do u want', never what he already told me "
+              "or I already asked, never the worn-out 'slow or rough / slow or deep / close or far' choice."},
     {"key": "decline", "label": "Отказ",
-     "instr": "SOFT DECLINE: an obvious no — 'not yet', 'not for free', 'not my thing', 'save it for private' — "
-              "said kindly, keeps the mood warm and offers something else. Never rude, never a lecture. "
-              "If he asks for nothing, say 'not yet' to the next step he'd want (more for free, going further "
-              "right now). It must read as a no, not as agreeing. If he just tipped, thank him first and "
-              "keep the no light (never 'not for free' to a man who just paid). "
-              "If he just chats, it is a light teasing no about the topic itself — friendly, never cold. Never "
-              "belittle him, his money or his tip ('not enough', 'is that all')."},
+     "instr": "SOFT NO: an obvious no, said kindly, that makes him want it more. Never rude, never a lecture. If he asks for nothing, the no "
+              "is to the next step he'd want. If he just tipped, thank him first and keep the no light (never 'not for free' to a man who "
+              "just paid). If he just chats, it is a playful disagreement with what he said — friendly, never cold. Never belittle him, "
+              "his money or his tip ('not enough', 'is that all')."},
     {"key": "sell", "label": "Продажа",
-     "instr": "SOFT SELL: offer the exact thing from this chat as a little paid treat for him, here on my cam — "
-              "what he asks for or is into (he asks me to spread my ass → I'd spread it slow just for him for "
-              "{price}). If that is not on my menu — the closest thing I DO. Nothing in the chat to sell → a small "
-              "hot thing that fits the moment (a slow turn, a little dance, my lush buzzing for him). NOT a private "
-              "show (that is the next reply). Sound like a flirty girl teasing, NOT an ad or a sales pitch: paint "
-              "the picture in a few words, write {price} exactly where the price goes (no numbers, no currency, no "
-              "'tokens'), and end softly and differently each time — 'if u want it', 'want to see?', 'only if u "
-              "want ;)', 'just say the word', 'its all yours' — or just stop after the price. NO pressure: never "
-              "'rn', 'right now', 'now', 'hurry', 'quick', 'dont miss', never demand a tip, never 'tip and i do "
-              "it' in every message. Never charge for talking, answering, reading or being nice to him: when he is sincere "
-              "or just chatting, keep the talk human and offer one light separate thing (a little dance, a slow turn). I'm already live on cam — never 'i go live' or 'turn on my cam'. Examples: "
-              "'mmm spreading it slow just for ur eyes, {price} if u want it', 'my glass toy sliding in deep while "
-              "u watch… {price} and its all yours ;)'."},
+     "instr": "SALE HERE ON MY CAM: a little paid treat that follows from what we are talking about right now. What he asks for is not on my "
+              "menu → the closest thing I DO. NOT a private show (that is the next reply). A flirty girl teasing, NOT an ad: he sees it "
+              "in a few words. {price} stands exactly where the price goes (no numbers, no currency, no 'tokens'). NO pressure: never "
+              "'rn', 'right now', 'now', 'hurry', 'quick', 'dont miss', never demand a tip. Never charge for talking, answering, reading or "
+              "being nice to him. I'm already live on cam — never 'i go live' or 'turn on my cam'. No stock endings ('if u want it', 'just "
+              "say the word', 'its all yours', 'ur call'): stop when the thought is over."},
     {"key": "private", "label": "Приват",
-     "instr": "PRIVATE: invite him to a private show with me, tied to what we are talking about (what we'll do "
-              "there that I can't do in this chat), warm and tempting, with a call to go now: 'come to private', "
-              "'take me private', 'lets go private'. NO price, NO {price}, NO numbers: the private price is "
-              "per minute on the site. Example: 'come to private and ill do it all slow, just for ur eyes'."},
+     "instr": "PRIVATE: about the two of us alone in a private show. NO price, NO {price}, NO numbers: it is per minute on the site."},
 ]
 
 # как каждая роль выполняет «уточнение» из поля внизу
@@ -2992,16 +2979,15 @@ DEFAULT_BAIT_ROLES = [
      "instr": "TEASE: a playful, confident tease that makes him want to answer, tied to what we talked about "
               "(or to how he looks / what he likes). Never needy."},
     {"key": "hook", "label": "Крючок",
-     "instr": "EASY HOOK: a question he can answer in 1-3 words without thinking: a choice ('this or that'), "
-              "yes/no or a guess. Make answering feel fun and effortless."},
+     "instr": "EASY HOOK: a question he can answer in 1-3 words without thinking. It belongs to OUR talk (or to this evening, if we haven't "
+              "talked yet), never a random quiz question."},
     {"key": "personal", "label": "Лично",
      "instr": "PERSONAL: make him feel noticed: call back to something specific HE said earlier, "
-              "or to his name, with a curious or flirty twist."},
+              "with a curious or flirty twist. He said nothing yet → a warm guess about him, never his nick read aloud."},
     {"key": "offer", "label": "Оффер",
-     "instr": "OFFER: a soft, tempting reason to reply: something hot I'd love to do for him for a tip "
-              "(put {price} where the price goes), my lovense waiting for him, or a private just for him "
-              "(a private has NO price — it is per minute on the site). Playful, never pushy: no 'rn', 'right "
-              "now', 'hurry'."},
+     "instr": "OFFER: a soft, tempting reason to reply: something I'd love to do for him for a tip, out of what we talked about "
+              "(put {price} where the price goes). A private only if I haven't invited him yet (it has NO price — it is per minute on the "
+              "site). Playful, never pushy: no 'rn', 'right now', 'hurry'."},
 ]
 
 
@@ -3063,8 +3049,11 @@ def build_system(cfg):
         "('i love how u talk to me', 'ur so bold' = bad)\n"
         "- pet names he gives ME (bunny, baby, princess) are about ME. never throw them back at him\n"
         "- if he just tipped, thank him naturally and react to the vibes\n"
+        "- 'nice to meet you', his name, his language or country = he introduces himself. Greet him back like a normal person; it is not about meeting in real life\n"
+        "- when he tells about his family, work or day, that is just his life: answer like a human, it is not a roleplay\n"
         "- keep each reply fresh: different openers (at most one reply starts with 'mmm'), no repeating my "
         "earlier messages\n"
+        "- a private or a paid treat comes up when the talk has led there, as its natural next step, never as an ad break\n"
         "- every reply gives him something to answer or do: a tease, a choice, a question or a clear next step. "
         "no dead ends like a bare 'thank u' or 'ok'\n"
         "- no 'hi'/'привет' in the middle of a chat — greet only if his last message is a greeting\n"
@@ -3076,17 +3065,12 @@ def build_system(cfg):
         "no formal words; I am a girl: first person, feminine forms (я хотела, моя попка, готова). 3-14 words per reply, one short thought. "
         "slang ok (u, ur, rn, lol, mmm, hehe). no emoji, text smileys like ;) :p <3 sometimes. "
         "never sound like an assistant.",
-        "EXAMPLES (agree | question | decline):\n"
-        "him: hi dear how are you -> \"hey u :) im good now, how was ur day\" | "
-        "\"heyy im great, what are u up to tonight?\" | \"hi :) too sleepy for wild stuff yet, talk to me first\"\n"
-        "him: show me ur ass -> \"turning around just for u, tip and watch it bounce\" | "
-        "\"slow and teasing or right in ur face?\" | \"not yet baby, let me warm u up first\"\n"
-        "him: can u squirt -> \"i dont squirt babe but i can ride my toy till i shake\" | "
-        "\"mmm u like it messy? what else drives u crazy?\" | \"not my thing hun, but i got other tricks ;)\"\n"
-        "him: add me on snap -> \"lets keep it here babe, i send pics right in this chat\" | "
-        "\"why leave when we can play right here?\" | \"sorry no snap, but im all yours here\"\n"
-        "him: (sends a dick pic) -> \"mmm so thick, id wrap my lips around it\" | "
-        "\"is all that hard just for me?\" | \"mmm put it away for now babe, save it for private ;)\"",
+        "HOW A TALK MOVES (it shows only the logic: every line answers the one before, adds something new and leaves him a door; never copy these words):\n"
+        "him: long day, finally home\nme: shoes off then. who made it long, the boss or the traffic?\nhim: boss lol\nme: tell me his name, ill hate him with u\n"
+        "him: haha ur funny\nme: funny is what i do before i get dangerous\n"
+        "Wrong after 'boss lol': 'come to private and ill show u everything' — it doesn't hear him.\n"
+        "him: id love u to sit on my face\nme: careful, i dont get up till im done\nhim: id die happy\nme: any last wish? be specific\n"
+        "Wrong after 'id die happy': 'mmm yes ill sit on ur face slow just for u' — the same picture again, the talk stands still.",
     ]
     extra = cfg.get("system_prompt_extra")
     if extra:
@@ -3265,7 +3249,26 @@ _NEG_BEFORE = re.compile(r"(?:\b(?:no|not|never|dont|don't|cant|can't|wont|won't
 
 # безобидные фразы, которые иначе ловит фильтр: «cat or dog person?» — это small talk, не животные
 _GUARD_SAFE = re.compile(r"\b(?:cats?|dogs?)\s+(?:person|people|lover|or\s+(?:cats?|dogs?)(?:\s+person)?)\b|"
-                         r"\bcoffee or (?:tea|wine)\b|\bmeet (?:me|u|you) in (?:private|pvt)\b", re.I)
+                         r"\bcoffee or (?:tea|wine)\b|\bmeet (?:me|u|you) in (?:private|pvt)\b|"
+                         # «nice to meet u» — знакомство, а не встреча вживую
+                         r"\b(?:nice|good|great|glad|happy|lovely|pleased|pleasure|fun|cool|sweet|excited|honou?red)\s+(?:to\s+|2\s+)?(?:(?:finally|really|also|properly)\s+)?"
+                         r"meet(?:ing)?\s+(?:me|u|you|ya)\b(?!\s+(?:in (?:person|real)|irl|up\b|tomorrow|tonight|outside|for\b|at\b))|"
+                         r"\b(?:finally|we|didnt|didn't|havent|haven't)\s+(?:get to\s+|got to\s+)?me[et]t?\s+(?:u|you|before|yet|here|properly)\b(?!\s+(?:in (?:person|real)|irl|tomorrow|tonight|outside))|"
+                         r"\bmeet (?:me|u|you) (?:here|halfway|on cam|in (?:my|this|the) (?:room|chat))\b", re.I)
+# семья в обычном разговоре («did ur mom like the gift?») — не инцест; ролевая («be my sister», «step…») — запрет, как и был
+_KIN_PLAIN = re.compile(r"\b(?:ur|your|his|her|their|our|the|my|мо\w+|тво\w+|сво\w+|его|е[её]|наш\w*|у|к|с|от|для|про)\s+(?:\w+\s+)?$", re.I)
+_KIN_PLAY = re.compile(r"\b(?:be|im|i'm|i am|ur my|you're|youre|u are|you are|call|like a|like ur|like your|as|play\w*|pretend\w*|imagine|будь|буду|будешь|ты мо\w|я тво\w|зови|как|представь)\b", re.I)
+
+
+def family_play(t):
+    """Семейное слово как ролевая/секс, а не рассказ о родне («у сестры на рождество») → само слово, иначе ""."""
+    t = str(t or "")
+    for m in _FAMILY_RE.finditer(t):
+        if re.match(r"step|sissy|lil|big", m.group(0), re.I) or _HOT_RE.search(t) or not _KIN_PLAIN.search(t[:m.start()]) or _KIN_PLAY.search(t[:m.start()]):
+            return m.group(0)
+    return ""
+
+
 
 
 def rules_guard(text, cfg=None, my_price=""):
@@ -3279,6 +3282,8 @@ def rules_guard(text, cfg=None, my_price=""):
         if k in _NEG_OK or k.startswith("не делаю"):
             # «sorry no snap», «не в телеге, милый» — это как раз отказ, а не нарушение: не пугаем ⚠
             hits = [m for m in hits if not _NEG_BEFORE.search(en[max(0, m.start() - 28):m.start()])]
+        if k == "инцест" and not _HOT_RE.search(en):
+            hits = [m for m in hits if m.group(0).lower().startswith(("step", "сводн", "отчим", "мачех")) or not _KIN_PLAIN.search(en[:m.start()]) or _KIN_PLAY.search(en[:m.start()])]
         if hits:
             bad.append(k)
     for x in ([my_price] if isinstance(my_price, str) else my_price or []):
@@ -3292,11 +3297,11 @@ PHOTO_REACT = (
     "- the roles still apply, each in its own way:\n"
     "  AGREE: into it, compliment ONE specific thing you actually see (size, thickness, how hard it is, "
     "the angle...), say what you'd do with it\n"
-    "  QUESTION: a short reaction + ONE question to him about it that ends with '?' ('is all that just for me?')\n"
-    "  SOFT DECLINE: flirty but clearly 'not yet / not for free' ('put it away for now, save it for private')\n"
+    "  QUESTION: a short reaction + ONE question to him about it that ends with '?'\n"
+    "  SOFT DECLINE: a flirty but clear no that is about exactly this photo\n"
     "  SELL ({sell}): compliment + ONE concrete action for a tip with {{price}}: my reaction to it on cam, "
     "what I'd do with it on cam, controlling my lovense, a custom video just for him\n"
-    "  PRIVATE: invite him to private to enjoy it together, no price\n"
+    "  PRIVATE: what the two of us would do about it alone in private, no price\n"
     "- other photos (face, body, selfie): same roles, react naturally and flirty to what is there\n"
     "- if the photo shows anything banned (anyone who might be under 18, animals, violence, "
     "bodily fluids) all replies softly refuse and change the topic, no description\n"
@@ -3537,10 +3542,25 @@ def extra_wish(extra, his_texts, cfg, toy=None):
     return ""
 
 
+_ALONE_RE = re.compile(r"\b(?:private|pvt)\b|\bjust (?:the two of us|us two|u and me|you and me|us)\b|\bonly (?:u and me|the two of us|us two)\b|\balone with\b|\b(?:u and me|us) alone\b|"
+                       r"\bbehind closed doors\b|приват|вдво[её]м|наедине|только ты и я|за закрыт\w+ двер", re.I)
+
+
+def _alone_words(pw, rus, ask):
+    """Модель не сказала, что это только для двоих: как дописать, чтобы фраза осталась складной."""
+    t = pw[rus]
+    if re.match(r"just u and me|только ты и я", t):
+        return (" в привате" if rus else " in private") if ask else ", " + t
+    if ask and re.match(r"alone with|behind closed|наедине|за закрытой", t):
+        return " в привате" if rus else " in private"
+    return (", " if rus and t.startswith("когда") else " ") + t
+
+
 def extra_fix(v, extra, key="private", offer=""):
     """При Extra все ответы — про приват: сумма ровно та, что задана, рядом «extra», и понятно, что это в привате.
     «Вопрос» — сумма не обязательна. «Отказ» — торг: сумма, которую назвал он, остаётся («not for 200, lets do 300 extra»)."""
     price = extra["price"]
+    pw, sw = (extra.get("say") or {}).get(key) or ((("in private", "в привате"), ("{p} extra", "{p} сверху")))
     m = re.match(r"[\d.,]+", price)
     num = m.group(0) if m else price
     keep = re.compile(r"(?<![\d.,])" + re.escape(offer) + r"(?![\d])(?:\s*(?:tks?|tokens?|токен\w*))?(?!\s*(?:extra|сверху))", re.I) if offer and key == "decline" else None
@@ -3556,25 +3576,25 @@ def extra_fix(v, extra, key="private", offer=""):
         if key == "decline":           # «not for 100» — сумму он не называл, модель её придумала
             t = re.sub(r"\b(not|no|nah|never)( way)? for (?:only |just )?\d+\s*(?:tks?|tokens?)?(?!\w)(?!\s*extra)", r"\1\2 for that little", t, flags=re.I)
             t = re.sub(r"\b(не|нет)( буду)? за \d+\s*(?:токен\w*|tk)?(?!\w)(?!\s*сверху)", r"\1\2 за так мало", t, flags=re.I)
-        if key == "question" and not re.search(r"\bprivate\b|\bpvt\b|приват", t, re.I):
+        if key == "question" and not _ALONE_RE.search(t):
             i = t.rfind("?")
             i = i if i > 0 else len(t)
-            t = t[:i].rstrip(" ,.") + (" в привате" if rus else " in private") + (t[i:] or "?")
+            t = t[:i].rstrip(" ,.") + _alone_words(pw, rus, True) + (t[i:] or "?")
         if key == "question" and PRICE_SLOT not in t and not re.search(r"\d+\s*(?:tk|tok|tip|ток|\$|€|usd|eur|extra|сверху)", t, re.I):
             return t                   # вопрос — без суммы, и это нормально
         t = t.replace(PRICE_SLOT, price)
         # чужая сумма («200 tk extra» вместо 300) и «300 tips» → заданная; «5 min» не трогаем
         t = re.sub(r"\$?\b\d+(?:[.,]\d+)?\s*(?:tks?|tokens?|tips?|токен\w*|ток|usd|eur)\b|\$\d+(?:[.,]\d+)?|\b\d+(?:[.,]\d+)?\s*[$€]"
-                   r"|\b\d+(?:[.,]\d+)?(?=\s+(?:extra|сверху|доплат\w*)\b)", price, t, flags=re.I)
+                   r"|\b\d+(?:[.,]\d+)?(?=\s+(?:extra|on top|more|сверху|доплат\w*)\b)|(?<=\+)\d+(?:[.,]\d+)?\b", price, t, flags=re.I)
         t = re.sub(r"(" + re.escape(price) + r")(?:\s*" + re.escape(price) + r")+", r"\1", t)
         has = re.search(r"(?<![\d.,])" + re.escape(num) + r"(?![\d])", t)
-        word = re.search(r"\bextra\b|сверху|доплат|экстра", t, re.I)
-        priv = re.search(r"\bprivate\b|\bpvt\b|приват", t, re.I)
-        tail = " в привате" if rus else " in private"
+        word = re.search(r"\bextra\b|\bon top\b|сверху|доплат|экстра|\+\s*" + re.escape(num) + r"|" + re.escape(num) + r"\s+more\b|ещ[её]\s+" + re.escape(num), t, re.I)
+        priv = _ALONE_RE.search(t)
+        tail = (" в привате" if rus else " in private") if key == "private" else _alone_words(pw, rus, False)
         if not has:
             end = re.search(r"\s*(?:;\)|:\)|\?)\s*$", t)          # смайлик и «?» остаются в самом конце
             t, end = (t[:end.start()], end.group(0).strip()) if end and key != "question" else (t, "")
-            t = t.rstrip(" ,.") + f", {price} " + ("сверху" if rus else "extra") + ("" if priv else tail) + (" " + end if end == ";)" or end == ":)" else end)
+            t = t.rstrip(" ,.") + ("" if priv else tail) + ", " + sw[rus].format(p=price) + (" " + end if end == ";)" or end == ":)" else end)
         else:
             if not word:
                 i = t.find(price)
@@ -3620,72 +3640,220 @@ def sale_fix(variants, roles, toy=None, extra=None, ru_chat=False, offer=""):
     return variants
 
 
-_NO_SHAPES = [("nah", "не-а"), ("no no", "нет-нет"), ("not that fast", "не так быстро"), ("naughty, no", "ах ты, нет"), ("mm no", "мм нет"),
-              ("nope", "неа"), ("patience, not yet", "терпение, пока нет"), ("dont rush me", "не торопи меня"), ("not that easy", "не всё так просто"),
-              ("only eyes for now, no more", "пока только смотреть, не больше")]
+# ---------------- логика разговора: следующий шаг, а не пять готовых фраз ----------------
+# Код решает, какой сейчас момент (просто болтаем / флирт / горячо / он сам хочет в приват / я только что звала) и какую мысль взять
+# каждой карточке в этот раз. Мысли чередуются и не повторяются подряд; слова придумывает модель — образцов фраз ей не даём.
+_HOT_RE = re.compile(
+    r"\b(?:ass(?:hole)?|butt(?:hole)?|pussy|cunt|cock|dick|dildo\w*|cum(?:ming|shot)?|fuck\w*|suck\w*|lick\w*|tits?|titties|boobs?|nipples?|naked|nude|anal|"
+    r"horny|wet|creampie|deep ?throat|blow ?job|bend over|spread|squirt\w*|stroke|stroking|jerk\w*|moan\w*|plug|spank\w*|sloppy|breed\w*|holes?|gag|"
+    r"clit\w*|vagin\w*|anus|tongue|taste\w*|tasty|deep(?:er)?|slut\w*|whore|cream(?:y|ing)?|bbc|ejaculat\w*|finger(?:s|ing)?|inside (?:u|you|me)|fill (?:u|you|it|me)|orgasm\w*|vibe\w*|vibrat\w*|toy|"
+    r"culo|cul|coño|verga|polla|lamer|chupar\w*|fess\w+|chatte|l[eé]cher?\w*|sucer|cucer|t[eé]tons?|enculer|branle\w*|arsch|ass lecken|lecken|saugen|muschi|schwanz|br[uü]ste|titten|ficken|"
+    r"bucet\w*|cuzinho|bunda|pau|gostos[ao]|figa|cazzo|scopar\w*)\b|"
+    r"\b(?:поп(?:а|у|ы|е|ой|к\w+|оч\w+)|жоп\w*|киск\w*|член(?:а|ом|у|е)?|ху[йеяю]\w*|сись\w*|сиськ\w*|грудь|трах\w*|еб(?:а|у|л|ё|е|и)\w*|вы[её]б\w*|сос(?:ать|у|ёшь|ешь|и)|отсос\w*|"
+    r"лиз(?:ать|ну\w*|ал\w*|ыва\w*)|лижу|вылиз\w*|конч(?:ить|ил\w*|ать|у|аю|и)|анал\w*|дилдо|голую|голая|раздень\w*|раздева\w*|стон\w*|дроч\w*|шл[её]п\w*)\b", re.I)
+_WARM_RE = re.compile(r"\b(?:sexy|hot|gorgeous|beautiful|pretty|cute|lovely|body|legs|feet|foot|soles|heels|stockings?|panties|lips|kiss\w*|adore|closer|küss\w*|küssen|liebe dich|rico|rica|belle?s?|superbe|hermosa|linda|bella|miss(?:ed)? (?:u|you)|want (?:u|you)|dream\w*|tease|"
+                      r"love (?:it|u|you|ur|your)|naughty|bad girl|good girl)\b|красив\w*|сексуальн\w*|секси|хочу тебя|целу\w*|скуча\w*|горяч\w*|ножк\w*", re.I)
+_PVT_RE = re.compile(r"\b(?:private|pvt|priv)\b|приват", re.I)
+_PVT_NO_RE = re.compile(r"\b(?:no|not|dont|don't|never|cant|can't|without|hate)\b[^.?!]{0,20}\b(?:private|pvt)\b|\b(?:не|без|нет)\b[^.?!]{0,20}приват|приват\w*[^.?!]{0,14}\b(?:не|нет)\b", re.I)
+_LATER_RE = re.compile(r"\b(?:later|next (?:days?|week|time|month)|tomorrow|tonight|weekend|soon|another (?:day|time)|one day|some ?day|when i (?:get|have|am|come)|pay ?day)\b|"
+                       r"потом|позже|завтра|на днях|в (?:следующ|друг)\w+|как-нибудь|вечером|на выходных|с зарплаты", re.I)
+_CALL_RE = re.compile(r"\b(?:come|get|go|jump|join me|take me|steal me|follow me|lets go|let's go|bring me|pull me)\b[^.?!…]{0,12}\b(?:private|pvt)\b|"
+                      r"\b(?:заходи|иди|приходи|пошли|пойд[её]м|го|забери|забирай|укради|давай|зову|жду)[^.?!…]{0,14}\bприват", re.I)
+_INTRO_RE = re.compile(r"\b(?:nice|good|great|glad|happy|pleased|pleasure) (?:to |2 )?meet(?:ing)? (?:u|you|ya)\b|\bmy name(?:'?s| is)\b|\bi(?:'?m| am) called\b|\b(?:u|you) can call me\b|\bi speak \w+|"
+                       r"\bme llamo\b|\bmucho gusto\b|\bencantado\b|\bje m'?appelle\b|\benchant[ée]\b|\bich hei(?:ß|ss)e\b|\bfreut mich\b|\bmi chiamo\b|\bpiacere\b|\bme chamo\b|\bprazer\b|"
+                       r"меня зовут|мо[её] имя|приятно познакомит\w+|рад(?:а)? (?:знакомству|познакомит\w+)|будем знакомы|я говорю (?:на|по)", re.I)
+_YES_BACK_RE = re.compile(r"^\W*(?:mm+\W+)?(?:y+e+s+|yeah|yep|ok(?:ay)?|sure|deal|of course|gladly|with pleasure|lets go|let's go|lets do it|i'?m in|i want|im coming|si|oui|ja|"
+                         r"да+|давай|ок(?:ей)?|конечно|хорошо|пошли|с удовольствием|хочу|иду)\b", re.I)
+_FORMULA_RE = re.compile(r"^\W*(?:mm+ )?(?:(?:come(?: on)?(?: with me)?|go|get in|take me|steal me|lets go|let's go|join me)\s+(?:to |in |into )?(?:a |my )?(?:private|pvt)|"
+                         r"i want (?:u|you) in private)\W*(?:(?:and|there|so|where)\W*)*(?:i'?ll|i will|ull|u'?ll|u can)\b|"
+                         r"^\W*(?:(?:заходи|иди|приходи|пошли|пойд[её]м|забери меня|укради меня|давай|хочу тебя)\s+(?:в|во)\s+приват\w*)\W*(?:(?:и|там)\W*)+", re.I)
+_MY_SALE_RE = re.compile(r"\{price\}|\b\d{2,5}\s*(?:tks?|tokens?|токен\w*|ток)\b|\b(?:for|за)\s+\d{2,5}\b|\b\d{2,5}\s*(?:extra|сверху|if u|and i|and its|и я|и это)\b", re.I)
+
+_IDEAS = {
+    "yes_hot": ["what his words do to me this very second (a feeling, not a compliment to him)", "his idea one step further than he dared to say",
+                "yes, but on my terms: I turn it a little my way", "one new detail about how I like exactly that — something he doesn't know about me yet",
+                "I pick one word of his and play with it", "what I'd do right after the thing he describes"],
+    "yes_cold": ["a real reaction to the fact he told me + a small true thing about me that matches it", "I take his side or laugh with him, then add my own twist",
+                 "I notice what stands behind his words (tired, proud, shy, bored) and say it lightly", "a small honest confession that fits his topic"],
+    "q_hot": ["his part of the scene: what exactly he is doing while I do that", "why exactly this turns him on so much",
+              "a guess about him that he has to confirm or correct", "the one detail he left out of his message", "a swap: I admit one small thing and ask for his",
+              "what happens next in the picture he started", "what he wants to hear from me at that moment"],
+    "q_cold": ["go deeper into the exact fact he just told me", "a playful guess about him, and he tells me if I'm right", "a small choice from his own life, tied to his topic",
+               "what came of it, or how it felt", "something that shows I remember what he said earlier"],
+    "no_hot": ["a no because I want it too and like to make us both wait", "a no with a trade: first he tells me one thing (say which), then he gets it", "a no to his tempo: I decide what comes first, and I say what",
+               "a no, he can have something smaller instead (say what)", "a no that dares him to change my mind", "a no with a silly rule of mine"],
+    "no_cold": ["I playfully don't believe him", "I disagree with him and say why in three words", "I refuse to answer until he tells his version first", "I tease him about one word he used"],
+    "sell_hot": ["the next step of what he describes: I stop at the best place, and the price takes us over it", "he chooses one of two concrete things and gets the one he picks", "he gives me one order and I do it, whatever it is on my menu",
+                 "the angle or the sound he hasn't had yet", "a dare to me: can I do it and stay quiet / still / looking at him", "a little game with a prize that is exactly his thing",
+                 "I do it with his name on my lips, only for him in the whole room", "what I put on or take off for it, he decides"],
+    "sell_cold": ["a small clean treat to look at that fits his topic: to cheer him up, to relax him, to celebrate with him", "a playful bet about what he just said, the prize is a little dance or a slow turn",
+                  "he picks the song or the colour, I move to it", "a reward he has earned with what he told me"],
+    "priv_hot": ["there he leads: he says it, I do it", "there I finish exactly what this talk has started, name that thing", "there he hears me: every sound is only for him", "nobody else is reading or watching, I look only at him",
+                 "there we don't hurry, as slow and as long as he likes", "there is one thing about this I won't type here", "I wonder what he is like when nobody sees us", "we play out the very scene he describes, he has his part in it",
+                 "after what he wrote I don't feel like sharing this evening with the whole room"],
+    "priv_c2c": ["there he turns his cam on and I watch him too"],
+    "priv_form": ["a question he can answer with one word", "a confession: what I keep thinking about", "a dare", "a picture in the present tense, the word private comes only at the very end", "the way a girl asks a man out",
+                  "a deal between us two: he does one thing, I do another", "a half-told secret he will ask about", "it starts from his own words and turns them into a plan for two"],
+    "place": ["{price} stands at the very beginning", "{price} stands in the middle of the sentence", "{price} stands at the end and nothing comes after it", "{price} stands right after the first few words"],
+    "x_detail": ["how I start", "what he wants to hear from me", "what stays on me and what comes off", "where he wants me: bed, chair or floor", "what he will be doing meanwhile", "how it should end", "how long he wants to be teased first"],
+    "x_no": ["the usual price is for the usual show, this is another story", "I don't do that one for everybody", "I do it properly or not at all", "said with a smile: I know what it's worth", "I'm not bargaining, I'm choosing him"],
+    "x_scene": ["one second of that show, as if it is already happening: what he sees", "what he hears the moment I start", "my face when it happens", "what is left of me after it"],
+    "x_go": ["I'm already getting ready for it: what I'm holding or putting on", "a dare: is he brave enough", "he starts it and I begin with exactly that", "I don't want to wait for it any longer"],
+    "tease": ["finish the thought my last message left hanging", "a playful guess what he is doing right now instead of typing", "what I'm doing this second because of our talk", "a small bet that he can't stay quiet"],
+    "hook": ["this or that, both options come from our talk", "yes or no about something only he knows", "he picks what I do next out of two concrete things", "a guess about him he will want to correct"],
+    "personal": ["something HE wrote earlier: what came of it", "what I have noticed about him: how he writes, what he comes back to", "his name or nick, read in a playful way"],
+    "offer": ["the thing he liked most in this talk, one step further", "a little game where he decides how it goes", "something I'd do only for the one who answers first"],
+}
+_IDEA_USED = {}
 
 
-def extra_roles(roles, extra, wish="", ru=False, offer=""):
-    """Extra включена: все ответы — про один и тот же приват с доплатой, у каждого своя роль."""
-    p = extra["price"]
-    word = "сверху" if ru else "extra"
-    sum_ = f"'{p} {word}'"
-    low = f"not for {offer}" if offer else "not for that little"
-    pick = random.choice
-    do = {
-        "agree": "YES, AND IT COSTS EXTRA: starts with a clear warm yes ('oh yes babe', 'yes honey', 'mmm yes'), then: I do exactly that for him in "
-                 f"private and it will be {sum_}. Names the thing. Glad to do it, the sum said easily, never sorry about it. Shape: " +
-                 pick([f"'oh yes babe, ill <do that> for u in private, that will be {p} {word}'", f"'yes honey i do that, its {p} {word} in private'",
-                       f"'mmm yes, in private i <do that> for u, just {p} {word}'"]) + ".",
-        "question": "QUESTION ABOUT THE PRIVATE: a tiny yes-mood reaction + ONE real question about how he wants exactly that when we are in private "
-                    "(the toy, the position, what he wants to hear, how it should start). Contains the word private, ends with '?', no sums. "
-                    "Shape: " + pick(["'mmm in private, do u want me <doing that> on my back or on my knees?'",
-                                      "'when im <doing that> for u in private, what do u wanna hear from me?'",
-                                      "'how do u want me to start <that> in private?'"]) + ".",
-        "decline": "HAGGLE — NO, NOT FOR THAT PRICE: starts with a clear soft no ('no babe', 'nah honey', 'mm no'), then: for the usual private price "
-                   "or less I don't do that, it costs more. It is a no to the low price, never a no to the thing itself. "
-                   + (f"He offered {offer}, so say no to {offer}. " if offer else "Never invent a sum he offered. ") +
-                   f"After the no comes my sum {sum_}, in private. Warm and cheeky, never offended. Shape: " +
-                   pick([f"'no babe, {low}, that one is {p} {word} in private'", f"'nah honey {low}, make it {p} {word} and its urs in private'",
-                         f"'mm no, i dont do that {'for ' + offer if offer else 'for the usual price'}, its {p} {word} in private'"]) + ".",
-        "sell": f"TEASE THE PRIVATE: paint in a few hot words what exactly he sees and hears when I do it for him in private; contains {sum_}. "
-                "It makes him want to pay, but never sounds like an ad. Shape: " +
-                pick([f"'picture it, u and me in private, me <doing that> till im shaking, {p} extra'",
-                      f"'{p} extra and in private u get me <doing that> up close, slow and loud'"]) + ".",
-        "private": f"INVITE HIM NOW: a short, tempting call to go private for exactly that; contains {sum_}. Shape: " +
-                   pick([f"'come to private, ill <do that> just for u, {p} extra ;)'", f"'take me private, {p} extra and i <do that> for u'",
-                         f"'lets go private babe, {p} extra for me <doing that>'"]) + ".",
+def idea(pool, extra=()):
+    """Следующая мысль из набора: недавние не повторяются (в том числе в других чатах)."""
+    items = _IDEAS[pool] + list(extra)
+    used = _IDEA_USED.setdefault(pool, collections.deque(maxlen=max(1, len(_IDEAS[pool]) * 2 // 3)))
+    x = random.choice([i for i in items if i not in used] or items)
+    used.append(x)
+    return x
+
+
+def talk_facts(flow, new_him=(), text="", kinds=()):
+    """Что уже было в разговоре: звала ли в приват, что предлагала, что спрашивала — и какой сейчас момент.
+    flow — [(кто, текст)] по порядку: переписка из памяти (последние часы) или то, что на экране."""
+    flow = [(w, str(t)) for w, t in (flow or parse_transcript(text or "")) if w in ("ME", "HIM", "TIP") and str(t).strip()]
+    new = [str(t) for t in (new_him or []) if str(t).strip()]
+    mine = [t for w, t in flow if w == "ME"]
+    his = [t for w, t in flow if w == "HIM"]
+    now, before = " | ".join(new or his[-1:]), " | ".join(his[:-len(new)][-4:] if new else his[-4:-1])
+    gap = lambda rx: next((n for n, t in enumerate(reversed(mine)) if rx.search(t)), 99)  # noqa: E731 — сколько моих сообщений назад
+    hot, was = bool(_HOT_RE.search(now)), bool(_HOT_RE.search(before))
+    stage = "hot" if hot or (was and len(now) < 30) else "warm" if was or _WARM_RE.search(now) or not re.search(r"[^\W\d_]{2}", now) else "cold"
+    if stage == "cold" and set(kinds or ()) & {"cuckold", "dom", "sub", "dirty", "ass", "feet", "lingerie"} and len(now) < 30:
+        stage = "warm"                     # короткое «ещё», «правда?» от того, с кем уже горячо
+    pvt = bool(_PVT_RE.search(now)) and not _PVT_NO_RE.search(now)
+    if gap(_PVT_RE) == 0 and not _PVT_NO_RE.search(now) and (_YES_BACK_RE.search(now) or _PRICE_ASK_RE.search(now)):
+        pvt = True                         # я позвала, он ответил «да» или спросил, сколько это стоит
+    return {"stage": stage, "mine": mine[-12:], "his_pvt": pvt, "pvt_no": bool(_PVT_NO_RE.search(now)), "later": pvt and bool(_LATER_RE.search(now)),
+            "invite": gap(_PVT_RE), "invites": sum(1 for t in mine[-12:] if _PVT_RE.search(t)), "sale": gap(_MY_SALE_RE),
+            "asked": [t for t in mine[-14:] if "?" in t][-5:], "his": now}
+
+
+def talk_memo(f):
+    """Кусок задания: мои прошлые ходы — чтобы не предлагать и не спрашивать одно и то же."""
+    if not f or not f["mine"]:
+        return ""
+    q = lambda t: "«" + " ".join(t.split())[:110] + "»"  # noqa: E731
+    out = ["my last lines: " + " → ".join(q(t) for t in f["mine"][-4:])]
+    if f["asked"]:
+        out.append("I already asked: " + "; ".join(q(t) for t in f["asked"][-4:]) + " — don't ask it again, not even in other words")
+    if f["invite"] < 99:
+        out.append(f"I already spoke about private {f['invites']}x, " + ("in my very last message" if f["invite"] == 0 else f"{f['invite']} messages ago") +
+                   (" and he answers it now" if f["his_pvt"] else " and he did not take it up"))
+    if f["sale"] < 99:
+        out.append("I already offered him something for money " + ("in my very last message" if f["sale"] == 0 else f"{f['sale']} messages ago") + " — not the same offer again")
+    return "MY SIDE OF THE TALK SO FAR (he has read all this; nothing of it may come back, not even reworded):\n- " + "\n- ".join(out)
+
+
+def talk_plan(f, cfg, mode="reply", toy=None, extra=None, wish="", ru=False, offer="", photo=False, ask_price=""):
+    """Мысль для каждой карточки на этот раз: {роль: текст}. Считается один раз на запрос."""
+    st = f["stage"]
+    h = "cold" if st == "cold" else "hot"
+    if mode == "bait":
+        return {k: "This time: " + idea(k) + "." for k in ("tease", "hook", "personal", "offer")}
+    if extra:
+        return extra_plan(extra, wish, ru, offer)
+    out = {"agree": "This time: " + idea("yes_" + h) + ".", "question": "This time: " + idea("q_" + h) + ".",
+           "decline": "This time: " + idea("no_" + h) + ". No stock no ('not yet', 'not so fast', 'not for free', 'for now', '… comes later')."}
+    if photo:                              # фото: у ролей свои правила, мысли из разговора только мешают
+        out = {"decline": "No stock no ('not yet', 'not for free'): a no about exactly what is on the photo."}
+    m = menu_cfg(cfg)
+    c2c = _IDEAS["priv_c2c"] if "c2c" in m["do"] else ()
+    if st == "cold" and not photo:
+        out["sell"] = ("He is just talking, so nothing sexual here: " + idea("sell_cold") + ". It must sound like a part of the talk, not like an ad break. "
+                       + idea("place") + ". (His words are sexual after all → match them.)")
+    elif f["sale"] <= 1 and not f["his_pvt"]:
+        out["sell"] = ("I made him an offer a moment ago and he didn't take it: this is clearly ANOTHER thing, smaller or from another side — " +
+                       idea("sell_hot") + ". " + idea("place") + ".")
+    else:
+        out["sell"] = "This time: " + idea("sell_hot") + ". " + idea("place") + "."
+    if ask_price:                          # он спросил цену: «Продажа» — именно это, а не «что-то другое»; «Отказ» — не за меньше
+        out["sell"] = "This is exactly the thing whose price he asks, painted so that he wants it even more. " + idea("place") + "."
+        out["decline"] = "No stock no ('not yet', 'not for free')."
+    no_formula = " Never the formula 'come / take me / lets go to private and i will …', in any words: an order plus a promise is what every girl here sends."
+    if f["later"]:
+        out["private"] = ("HE WANTS IT, BUT LATER. No pushing, no 'now'. Make it a small plan of ours: which day, or what I keep for him till then. He should "
+                          "look forward to it." + no_formula)
+    elif f["his_pvt"]:
+        out["private"] = ("HE SPOKE ABOUT PRIVATE HIMSELF. Answer that, don't sell it: a glad yes and how it starts for him there, out of what he wrote. He opens "
+                          "it himself from my room." + no_formula)
+    elif f["pvt_no"]:
+        out["private"] = ("HE DOESN'T WANT PRIVATE. Don't invite and don't argue: warm, I'm fine right here with him, and one light reason to stay curious about me.")
+    elif st == "cold" and not photo:
+        out["private"] = ("ONLY A HINT: he is just talking, an invitation would be out of place. One clean, human line about his topic from which he understands that there is a "
+                          "side of me only for the two of us. No call to go anywhere, nothing sexual. (His words are sexual after all → match them.)")
+    elif f["invite"] == 0:
+        out["private"] = ("I INVITED HIM IN MY LAST MESSAGE, this is his answer. Do NOT invite again. He hesitates → make it easy for him, no pushing. He talks about something "
+                          "else → answer that, and let one small thing remind him that I'm still up for it.")
+    else:
+        out["private"] = (("I already invited him not long ago, so this is a NEW reason he hasn't heard: " if f["invite"] <= 3 else "The reason this time: ") + idea("priv_hot", c2c) +
+                          ". The form: " + idea("priv_form") + ". The word private once, never as the first words. It grows out of his last message." + no_formula)
+    return out
+
+
+# Extra: пять разных моментов одного разговора — да / деталь / деньги / сцена / пошли. «В привате» и сумму каждая карточка говорит по-своему.
+_X_PRIV = [("when its just us two", "когда останемся вдвоём"), ("in pvt", "в привате"), ("alone with u", "наедине с тобой"),
+           ("behind closed doors", "за закрытой дверью"), ("just u and me", "только ты и я"), ("once we go private", "когда уйдём в приват")]
+_X_SUM = [("{p} extra", "{p} сверху"), ("+{p}", "+{p}"), ("{p} on top", "{p} сверху"), ("{p} extra", "доплата {p}")]
+
+
+def extra_say():
+    """Кому как говорить: у каждой роли свои слова про «вдвоём» и своя запись суммы — [(en, ru) приват, (en, ru) сумма]."""
+    pr, su = random.sample(_X_PRIV, 3), random.sample(_X_SUM, 4)
+    return {"agree": (("in private", "в привате"), su[0]), "question": (pr[0], su[1]), "decline": (pr[1], su[1]), "sell": (pr[2], su[2]),
+            "private": (("private", "в приват"), su[3])}
+
+
+def extra_plan(extra, wish="", ru=False, offer=""):
+    p, say = extra["price"], extra.get("say") or extra_say()
+    w = lambda k: f"'{say[k][0][ru]}'"  # noqa: E731
+    c = lambda k: "'" + say[k][1][ru].format(p=p) + "'"  # noqa: E731
+    return {
+        "agree": f"YES, AND IT COSTS EXTRA. First a real, happy yes to HIS words, then the terms, easily, like between two people who like each other: {w('agree')}, "
+                 f"{c('agree')}. Names the thing. Never sorry about the sum.",
+        "question": f"ONE DETAIL OF OUR PRIVATE he has to decide: {idea('x_detail')}. He understands it is about the two of us alone ({w('question')} or your own words for it). "
+                    "Ends with '?', no sums.",
+        "decline": "HAGGLE — NO TO THE LOW PRICE, never a no to the thing itself. A clear soft no first" + (f" to his {offer}" if offer else " (never invent a sum he offered)") +
+                   f", then why: {idea('x_no')}; then my terms: {c('decline')}, {w('decline')}. Warm and cheeky, never offended.",
+        "sell": f"THE SCENE: {idea('x_scene')}. He is there alone with me ({w('sell')}); the sum slips in on the way: {c('sell')}. Not an ad and not an offer, a picture.",
+        "private": f"LET'S GO: {idea('x_go')}. Says private, contains {c('private')}. Never 'come to private and i will …'.",
     }
-    out = []
+
+
+def extra_roles(roles, extra, wish="", ru=False, offer="", plan=None):
+    """Extra включена: все ответы — про один и тот же приват с доплатой, у каждого своя роль."""
+    plan, out = plan or extra_plan(extra, wish, ru, offer), []
     for r in roles:
         r = dict(r)
-        r["instr"] = do.get(r.get("key"), r["instr"] + f" It is about this private, {sum_}.")
+        r["instr"] = plan.get(r.get("key")) or r["instr"] + f" It is about this private, {extra['price']} extra."
         out.append(r)
     return out
 
 
-def sale_roles(roles, toy=None, extra=None, wish="", ru=False, offer=""):
-    """Задание для «Продажи» и «Привата», когда он хочет контроль игрушки или задан Extra."""
+def sale_roles(roles, toy=None, extra=None, wish="", ru=False, offer="", plan=None):
+    """Роли на этот раз: постоянная часть + мысль из talk_plan. Extra и контроль игрушки — свои задания."""
     if extra:
-        return extra_roles(roles, extra, wish, ru, offer)
+        return extra_roles(roles, extra, wish, ru, offer, plan)
+    plan = plan or {}
     out = []
     for r in roles:
         k, r = r.get("key"), dict(r)
-        if k == "sell" and not toy:
-            r["instr"] += f" This time the ONLY ending is like «{random.choice(_SELL_ENDS)[ru]}», without 'if u want it' before it."
-        elif k == "private":
-            r["instr"] += f" This time start it like «{random.choice(_PRIV_STARTS)[ru]}…»."
-        elif k == "decline":
-            r["instr"] += (f" This time the no sounds like «{random.choice(_NO_SHAPES)[ru]}», and it is about HIS words, not a ready-made line. Never 'not so "
-                           "fast', never '… comes later', never 'for now' at the end.")
+        if plan.get(k):
+            r["instr"] += " " + plan[k]
         if toy and k in ("sell", "offer"):
             n, m = toy["name"], toy["minutes"]
             r["instr"] = (
                 f"SELL TOY CONTROL: offer him full control of my {n} for {m} minutes. Must contain '{n}', 'control', "
                 f"'{m} min' and {{price}} exactly where the price goes (no other numbers, no currency). Soft and flirty: what "
-                "he'll do to me with it. No pressure, never 'rn' or 'now'. Examples: "
-                f"'want full control of my {n} for {m} min? {{price}} and its all yours', 'my {n} in ur hands for {m} min… "
-                "{price} and u decide how i moan'.")
+                "he'll do to me with it. No pressure, never 'rn' or 'now'.")
         out.append(r)
     return out
 
@@ -3778,7 +3946,45 @@ def note_broken(v, stems):
     return False
 
 
-_WORN = collections.deque(maxlen=60)        # последние ответы бота (без ников и чатов) — чтобы не повторяться
+_WORN = collections.deque(maxlen=150)       # последние ответы бота (без ников и чатов) — чтобы не повторяться
+
+
+def load_worn():
+    """После перезапуска: последние ответы из журнала, чтобы не начинать с тех же фраз."""
+    try:
+        files = sorted(f for f in os.listdir(REPLY_LOG_DIR) if f.startswith("replies-"))[-2:]
+        got = []
+        for f in files:
+            with open(os.path.join(REPLY_LOG_DIR, f), encoding="utf-8", errors="replace") as h:
+                got += [m.group(1) for m in (re.match(r"  \d\. [А-Яа-яё]+: (.*?)(?:   \(.*\))?$", l.rstrip("\n")) for l in h) if m]
+        _WORN.extendleft(reversed(got[-(_WORN.maxlen - len(_WORN)):]) if len(_WORN) < _WORN.maxlen else [])
+    except Exception as e:
+        if not isinstance(e, FileNotFoundError):
+            print(f"[память] прошлые ответы не прочитались: {type(e).__name__}")
+
+
+def worn_openers(k=8):
+    """С чего ответы начинались слишком часто («come to private», «bending over and»)."""
+    c = collections.Counter(" ".join(re.findall(r"[\w']+", t.lower().replace(PRICE_SLOT, " "))[:3]) for t in _WORN)
+    return [g for g, q in c.most_common(k) if q >= 3 and len(g.split()) == 3]
+
+
+_PLAIN = set("a an the i u me my ur you your it its im ill id so to and of in on for with at is are be do does dont not no yes just that this while if when till til all up out "
+             "right like as what how but or mmm mm hey oh there then more so one get got make can cant was us we he she her his from by thats youre about into ull were "
+             "babe baby hun honey daddy sir love really still even too now here him them they want wanna gonna let lets come go take show give tell see look know think say "
+             "я ты мне меня тебе тебя мой моя моё мою твой твоя твоё твою и в во на но а не ни да нет же бы что как так это то там тут ну за у с со к по из для от до если когда пока только уже ещё "
+             "милый малыш детка зайка хочу хочешь буду будет private pvt extra alone top приват приваты привате сверху наедине вдвоём".split())
+
+
+def _stems(t, skip=()):
+    return {w[:5] for w in re.findall(r"[a-zа-яё']+", str(t).lower().replace(PRICE_SLOT, " ")) if len(w) > 2 and w not in _PLAIN} - set(skip)
+
+
+def same_thought(a, b, skip=(), part=0.6, least=3):
+    """Два ответа об одном и том же: больше половины значимых слов общие. skip — слова темы (их задал он сам)."""
+    x, y = _stems(a, skip), _stems(b, skip)
+    n = len(x & y)
+    return n >= least and n >= part * min(len(x), len(y))
 _SELL_ENDS = [("want to see?", "хочешь посмотреть?"), ("just say the word", "только скажи"), ("tempted? ;)", "соблазняет? ;)"),
               ("ur call ;)", "решать тебе ;)"), ("and its all yours", "и это всё твоё"), ("u in?", "ты в деле?"),
               ("only if u dare ;)", "только если осмелишься ;)"), ("curious? ;)", "любопытно? ;)"), ("deal?", "договорились?"),
@@ -3817,7 +4023,7 @@ _END_EN = re.compile(r"[,\s]*\b(?:only )?if (?:u|you) (?:want|wanna|like)\b[^,.!
 _END_RU = re.compile(r"[,\s]*\b(?:только )?если (?:(?!не\b)\w+ )?(?:хочешь|хотите|захочешь)\b[^,.!?;/]*[.!]?\s*(?:;\))?\s*$", re.I)
 
 
-def worn_phrases(k=8):
+def worn_phrases(k=14):
     """Заезженные обороты из последних ответов («if u want it», «just for ur eyes») — просим модель их не писать."""
     c = collections.Counter()
     for t in _WORN:
@@ -3832,21 +4038,28 @@ def worn_phrases(k=8):
     return top
 
 
+_STOCK_END = re.compile(r"(?:(?<=\})|[,.…\s]+)\s*(?:just say the word|(?:its|it's|im|and its|and it's|and im) all (?:yours|urs)|ur call|u in\?|tempted\?|curious\?|deal\?|say yes|ready for it\?|want to see\?|"
+                        r"only if (?:u|you) dare|just tell me)\s*(?:;\)|:\)|:p)?\s*$", re.I)
+_STOCK_END_RU = re.compile(r"(?:(?<=\})|[,.…\s]+)\s*(?:только скажи|и (?:это )?(?:вс[её]|она|он) (?:вся |весь )?тво[ёея]|решать тебе|ты в деле\?|соблазняет\?|любопытно\?|договорились\?|скажи да|"
+                           r"готов к такому\?|хочешь посмотреть\?|только если осмелишься)\s*(?:;\)|:\)|:p)?\s*$", re.I)
+
+
 def vary_end(v, seed=0):
-    """«…{price} if u want it» стояло почти в каждой продаже. Если недавно уже было — ставим другую концовку."""
+    """«…{price} if u want it», «… just say the word» стояли почти в каждой продаже. Недавно уже было — концовку убираем:
+    фраза и так закончена на цене (раньше вставлялась другая готовая концовка, и выходило не по смыслу)."""
     en, sep, ru = str(v).partition(" / ")
-    rx = _END_RU if _CYR.search(en) and not re.search(r"[A-Za-z]{3,}", en.replace(PRICE_SLOT, "")) else _END_EN
-    if not rx.search(en) or sum(1 for t in list(_WORN)[-20:] if rx.search(t)) < 1:
-        return v
-    body = rx.sub("", en).rstrip(" ,")
-    if len(body) < 12:
-        return v
-    recent = " | ".join(list(_WORN)[-20:]).lower()
-    ends = [e for e in _SELL_ENDS if e[rx is _END_RU].lower() not in recent] or _SELL_ENDS
-    e_en, e_ru = ends[(seed + len(body)) % len(ends)]
-    if rx is _END_RU:
-        return body + ", " + e_ru
-    return body + ", " + e_en + (sep + (_END_RU.sub("", ru).rstrip(" ,") + ", " + e_ru if _END_RU.search(ru) else ru) if sep else "")
+    rus = bool(_CYR.search(en)) and not re.search(r"[A-Za-z]{3,}", en.replace(PRICE_SLOT, ""))
+    for rx, tr in (((_END_RU, None), (_STOCK_END_RU, None)) if rus else ((_END_EN, _END_RU), (_STOCK_END, _STOCK_END_RU))):
+        if not rx.search(en) or not any(rx.search(t) for t in list(_WORN)[-20:]):
+            continue
+        body = rx.sub("", en).rstrip(" ,")
+        if len(body) < 12 or (PRICE_SLOT in en and PRICE_SLOT not in body):
+            continue
+        en = body
+        if tr is not None and sep:
+            r2 = tr.sub("", ru).rstrip(" ,")
+            ru = r2 if len(r2) >= 8 else ru
+    return en + sep + ru
 
 
 _YES_WORD = re.compile(r"\b(?:y+e+s+|yeah|yep|yup|ofc|of course|sure|absolutely|gladly|id love|i'd love|love to)\b|\b(?:да+|ага|конечно|с радостью|обязательно)\b", re.I)
@@ -3896,16 +4109,52 @@ def _same_item(paid, text):
     return any(re.search(r"\b" + w[:5], text.lower()) for w in ws)
 
 
+def sameness(variants, roles, ctx, bad=()):
+    """Копипаста: один и тот же ответ пять раз, повтор уже сказанного в этом чате, «come to private and ill…», приват не к месту."""
+    out, f = {}, ctx.get("facts") or {}
+    topic = _stems(" ".join([f.get("his", ""), str(ctx.get("note", "")), str(ctx.get("wish", ""))]))
+    en = [str(v).split(" / ")[0] for v in variants]
+    order = sorted(range(min(len(roles), len(en))), key=lambda i: {"private": 4, "sell": 3, "offer": 3, "decline": 2, "personal": 2}.get(roles[i].get("key"), 1 if i else 0))
+    first = lambda t: " ".join(re.findall(r"[\w']+", re.sub(r"^\W*m+h?m*\b", "", t.lower().replace(PRICE_SLOT, " ")))[:2])  # noqa: E731
+    kept = []
+    for i in order:
+        k, t = roles[i].get("key"), en[i]
+        if i in bad:
+            continue
+        twin = next((j for j in kept if same_thought(t, en[j], topic, 0.5) or (not ctx.get("tip") and first(t) and first(t) == first(en[j]))), None)
+        said = next((x for x in f.get("mine", []) if same_thought(t, x, topic) or _norm_line(t) == _norm_line(x)), None)
+        old = next((x for x in ctx.get("recent") or [] if same_thought(t, x, topic, 0.7, 4) or _norm_line(t) == _norm_line(x)), None)
+        if said or old:
+            out[i] = (f"I have already written this to him («{str(said)[:90]}»)" if said else f"I was offered this a moment ago and didn't take it («{str(old)[:90]}»)") + \
+                "; a new thought is needed, not the same in other words"
+        elif k == "private" and not ctx.get("extra") and _FORMULA_RE.search(t):
+            out[i] = "it is the stock line 'come to private and i will …'; no order plus promise: another sentence, out of what he just said"
+        elif k == "private" and _CALL_RE.search(t) and not ctx.get("extra") and not f.get("his_pvt") and (f.get("invite") == 0 or (f.get("stage") == "cold" and ctx.get("heat", 9) <= 1)):
+            out[i] = ("I invited him in my last message; no second invitation, answer his words with a light reminder" if f.get("invite") == 0 else
+                      "he is just talking; an invitation is out of place. Only a hint, tied to his topic, that there is a side of me for the two of us")
+        elif k in ("sell", "private") and f.get("stage") == "cold" and ctx.get("heat", 9) <= 1 and not ctx.get("extra") and not ctx.get("toy") and _HOT_RE.search(t):
+            out[i] = "he is just talking and this is suddenly dirty; keep it clean and tied to his topic"
+        elif twin is not None:
+            out[i] = f"it is the same thought as my other reply «{en[twin][:80]}»; take another side: another first word, another verb, another picture"
+        else:
+            kept.append(i)
+    return out
+
+
 def repair_replies(variants, roles, bad, chat_text, cfg, ctx, ru_chat):
     """Один короткий запрос: переписать только неудачные ответы. Не вышло — остаются прежние."""
     idx = sorted(bad)
-    items = "\n".join(f"{n + 1}. my reply: «{str(variants[i]).split(' / ')[0]}»\n   its role: {roles[i]['instr'][:420]}\n"
+    items = "\n".join(f"{n + 1}. my reply: «{str(variants[i]).split(' / ')[0]}»\n   its role: {roles[i]['instr'][:900]}\n"
                       f"   what is wrong: {bad[i]}" for n, i in enumerate(idx))
     lang = ("natural casual Russian, Cyrillic only" if ru_chat or variants.meta.get("reply_lang") == "ru" else
             "one string: casual English, then ' / ', then its natural Russian translation")
     p = ("I am a girl texting in a cam chat. CHAT (HIM = he, ME = me, bottom is newest):\n" + "\n".join((chat_text or "").strip().splitlines()[-10:])[:2000] +
          (f"\n\nMY NOTE (the most important rule): «{ctx['note']}»" if ctx.get("note") else "") +
-         f"\n\nRewrite ONLY these replies of mine so the problem is gone. Keep each one's role, 3-16 words, my texting style.\n{items}\n\n"
+         (("\n\n" + talk_memo(ctx["facts"])) if ctx.get("facts") and ctx["facts"]["mine"] else "") +
+         f"\n\nRewrite ONLY these replies of mine so the problem is gone. Each is the next step of this very talk: it answers his last words and could not stand under "
+         f"another man's message. Keep each one's role, 3-16 words, my texting style.\n{items}\n\n" +
+         ("My other replies in this set, don't repeat their thoughts or first words: " + "; ".join(
+             f"«{str(v).split(' / ')[0][:110]}»" for i, v in enumerate(variants) if i not in bad) + "\n\n" if len(bad) < len(variants) else "") +
          f"Each new reply: {lang}. Keep {{price}} where the role needs a price.\n"
          f'OUTPUT: only JSON: {{"replies": [{", ".join(["..."] * len(idx))}]}} — exactly {len(idx)}, same order.')
     got = ask_models_stream(p, lambda v: None, len(idx))
@@ -3919,7 +4168,7 @@ def repair_replies(variants, roles, bad, chat_text, cfg, ctx, ru_chat):
 def build_prompt(cfg, chat_text, hint, n, lang, history="", photo=None, recent=None, mode="reply",
                  unanswered=0, photo_desc="", screenshot=False, ru_chat=False, last_him="", new_him=None,
                  en_chat=False, open_ask="", member="", toy=None, extra=None, wish="", prev=None, tip=None, bargain="", who=None,
-                 offer="", mine=None, ask_price="", foreign=""):
+                 offer="", mine=None, ask_price="", foreign="", plan=None, facts=None):
     """Задание: СНАЧАЛА разобрать ситуацию, ПОТОМ написать по одному ответу на каждую роль.
 
     screenshot=True — к запросу приложен снимок чата: модель сама видит, кто что написал и его фото.
@@ -3927,7 +4176,9 @@ def build_prompt(cfg, chat_text, hint, n, lang, history="", photo=None, recent=N
     "described" — что на фото, она отметила сама (кнопки); "unsafe" — фото против правил;
     "blind" — фото было, но модель его не видит — реагируем без деталей.
     mode: "reply" — отвечаем на его сообщение; "bait" — он молчит / нужно, чтобы ответил."""
-    roles = sale_roles(roles_cfg(cfg, mode)[:max(1, n)], toy, extra, wish, bool(ru_chat), offer)
+    facts = facts or talk_facts((who or {}).get("flow"), new_him, chat_text, (who or {}).get("kinds"))
+    plan = plan or talk_plan(facts, cfg, mode, toy, extra, wish, bool(ru_chat), offer, bool(photo), ask_price)
+    roles = sale_roles(roles_cfg(cfg, mode)[:max(1, n)], toy, extra, wish, bool(ru_chat), offer, plan)
     if lang.lower().startswith("english+ru") and foreign:
         out_lang = (f"in ENGLISH. He writes in {foreign}, but I only text in English: never answer in {foreign}, never only in Russian (Russian lines on "
                     "the screen are the site's auto-translation). Each reply is ONE string: easy casual English he will understand, then ' / ', then its "
@@ -3986,9 +4237,9 @@ def build_prompt(cfg, chat_text, hint, n, lang, history="", photo=None, recent=N
                          "Answer them TOGETHER, as one natural reply to everything he just said: the newest matters "
                          "most, but pick up what he said in the earlier ones too (a question he asked, a compliment, "
                          "a wish). Lines above these are older context.")
-        fam = next((t for t in block + [lh] if _FAMILY_RE.search(t or "")), "")
+        fam = next((t for t in block + [lh] if family_play(t)), "")
         if fam:
-            parts.append("FAMILY ROLEPLAY: he uses a family word («" + _FAMILY_RE.search(fam).group(0) + "») — "
+            parts.append("FAMILY ROLEPLAY: he uses a family word («" + family_play(fam) + "») — "
                          "incest / family roleplay is banned on the site and gets my account banned. In EVERY "
                          "reply: never call myself or him a relative, never use that word or any family word "
                          "(not even to deny it), don't play along; allowed = false. The decline reply sets the "
@@ -4013,17 +4264,25 @@ def build_prompt(cfg, chat_text, hint, n, lang, history="", photo=None, recent=N
             parts.append(f"EARLIER HE ASKED: «{ask[:300]}» — and my message after it may not have answered that. "
                          "If it is still open, the replies should handle it too where it fits: the yes-reply can "
                          "agree, the decline-reply turns THAT request down softly (and offers what I do instead), "
-                         "the private-reply invites him to private for it. Still reply to his new message.")
+                         "the private-reply may be about it. Still reply to his new message.")
     if mine:
         parts.append("THESE LINES ARE MINE, not his — I checked it by hand, even if the screenshot looks different: " +
                      "; ".join(f"«{str(x)[:200]}»" for x in mine[-6:]) +
                      ". I wrote them TO him. Never answer them, never treat them as his words, his question or his wish, never thank him for them.")
+    intro = next((t for t in reversed(block) if _INTRO_RE.search(t)), "") if mode != "bait" else ""
+    if intro:
+        parts.append(f"HE INTRODUCES HIMSELF («{intro[:200]}»): getting to know each other here in the chat. It has nothing to do with meeting in real life, nothing to refuse, "
+                     "allowed = true. Call him by his name if he gave it (once in the whole set is enough), pick up what he told about himself (language, country, job), and "
+                     f"if he doesn't know my name yet, the YES tells it: {(cfg.get('persona') or {}).get('name', 'Alice')}. 'nice to meet u' is fine, said once.")
     if ask_price and not extra:
         parts.append(
             f"HE ASKS THE PRICE («{ask_price[:160]}»). That is a man ready to pay — answer it, never dodge, never 'not telling yet'. yes = happy he asks: "
             "names the thing he asked about and {price} for it; question = one detail about how he wants exactly that, so he can go for it; decline = I "
             "don't do it for less or for free, it is worth it (no number); sell = exactly the thing he asked about, more tempting, for {price}; private = "
             "in private he gets all of it, longer and only for him.")
+    memo = talk_memo(facts)
+    if memo:
+        parts.append(memo)
     if member:
         parts.append(member)
     app = approach_block((who or {}).get("kinds"), (who or {}).get("about", ""), (who or {}).get("tips", 0))
@@ -4053,7 +4312,7 @@ def build_prompt(cfg, chat_text, hint, n, lang, history="", photo=None, recent=N
         parts.append(
             "HE JUST SENT ME A PHOTO, but I can't see its details right now (most likely a dick pic). "
             "React flirty and excited WITHOUT naming specific details you can't see. Roles still apply: "
-            "QUESTION asks him about it (ends with '?'), SOFT DECLINE is a clear 'not yet / save it for private', "
+            "QUESTION asks him about it (ends with '?'), SOFT DECLINE is a flirty but clear no, "
             "SELL offers a private show, my lovense or a custom video for him.")
     if mode == "bait":
         if unanswered:
@@ -4106,9 +4365,10 @@ def build_prompt(cfg, chat_text, hint, n, lang, history="", photo=None, recent=N
             "EXTRA IS ON — this overrides everything above about selling. The whole batch is about ONE deal: a PRIVATE show where I "
             + (f"do this for him: «{wish}»" + (" (my own words in Russian — say it naturally in English)" if _CYR.search(wish) and not ru_chat else "")
                if wish else "do the exact thing he wants (find his newest wish in the chat and name it; if there is none, say 'ur special wish')") +
-            f". It costs {p} {w} ON TOP of the usual private price. ALL {len(roles)} replies are about this private and this thing, each in its own "
-            f"role. Nothing happens here on cam, no other offers. '{p} {w}' stands in every reply except the question; no other sums" +
-            (f" (only the no-reply may name his {offer})" if offer else "") + ". React to his words too, so it sounds like a talk and not a price list.")
+            f". It costs {p} {w} ON TOP of the usual private price. All {len(roles)} replies are about this deal and nothing happens here on cam, no other offers, no "
+            "other sums" + (f" (only the no-reply may name his {offer})" if offer else "") + f". But they are {len(roles)} DIFFERENT moments of one talk: the happy yes / one detail "
+            "/ the money / the scene / the last push. No two are built alike, no two describe the same second, and the thing itself is named in full only once or twice. React to "
+            "his words, so it sounds like a talk and not like a price list read five times.")
     note, _, style = str(hint or "").partition("style:")
     note, style = note.strip(), style.strip()
     if note and prev:
@@ -4126,9 +4386,10 @@ def build_prompt(cfg, chat_text, hint, n, lang, history="", photo=None, recent=N
             "language (translate the meaning, don't paste Russian words into English replies).")
     if style:
         parts.append("STYLE FOR THIS BATCH: " + style)
-    worn = worn_phrases()
-    if worn:
-        parts.append("WORN-OUT PHRASES, I wrote them too often — don't use them in any reply: " + "; ".join(f"«{x}»" for x in worn))
+    worn, opened = worn_phrases(), worn_openers()
+    if worn or opened:
+        parts.append("WORN-OUT, I wrote this to everybody all day long:" + (" phrases " + "; ".join(f"«{x}»" for x in worn) + "." if worn else "") +
+                     (" Openers " + "; ".join(f"«{x}…»" for x in opened) + "." if opened else "") + " None of it in any reply, also not slightly changed.")
     if recent:
         parts.append("MY RECENT REPLIES (don't reuse their wording or openers):\n- "
                      + "\n- ".join(recent[-12:]))
@@ -4142,6 +4403,17 @@ def build_prompt(cfg, chat_text, hint, n, lang, history="", photo=None, recent=N
     role_txt = "\n".join(f"  {i + 1}. {r['instr']}" + ({"ban": " → AND it obeys MY NOTE.", "plan": " → AND it follows my plan for him."}.get(
                              kind, " → AND it carries out MY NOTE.") if note else "")
                          for i, r in enumerate(roles))
+    parts.append(
+        "THE LOGIC (this matters most). The chat is one talk, not separate messages. Find its thread: what did my last line start, what did he do with it (answered, dodged, went "
+        "further, changed the subject, asked back), and what would a real girl write next? Each reply is that NEXT step: it answers exactly his words and adds something that "
+        "wasn't in the chat yet. If he asked something, the YES answers it plainly. Test: put the reply under another man's message. If it still fits there, it is a stock phrase: throw it away.\n"
+        f"The {len(roles)} replies are {len(roles)} different ways this talk can go on, not one thought said {len(roles)} times: another first word, another verb, another picture in each. A body part, "
+        "toy, act or detail used in one reply doesn't come back in the next (if he talks only about that one thing, each reply takes another side of it: the look, the sound, "
+        "the feeling, what he does, what comes after). The thoughts after 'This time' below are directions for you: say "
+        "them in your own words, and if one doesn't fit what he wrote, bend it, never force it."
+        if mode != "bait" else
+        f"THE LOGIC (this matters most). Pick up the thread where it broke off. The {len(roles)} messages are {len(roles)} different ways back into OUR talk, each with another thought, another "
+        "first word, another picture. A line that could be sent to any man is a stock phrase: throw it away.")
     parts.append(
         "TASK. First understand the situation, then write the replies.\n"
         + ("1. his_last_message: his last TEXT message (fix obvious OCR typos); \"\" if he only sent a photo\n"
@@ -4166,13 +4438,14 @@ def build_prompt(cfg, chat_text, hint, n, lang, history="", photo=None, recent=N
         + "   about_him: IN RUSSIAN, up to 20 words — what I know about this man by now: his name, job, kink, what turns him on, what he paid for "
         "or asked. Keep what was known before, add what is new, only facts from the chat; \"\" if nothing. A name is only what HE called "
         "himself or his nick — never a word from my own messages, never the room bot ZerGo0_Bot\n"
-        "   approach: one short sentence — how to talk to exactly this man right now so he feels seen and wants more. All replies follow it\n"
+        "   approach: the thread in one short sentence: what I started → what he did with it → what comes next\n"
+        f"   angles: {len(roles)} different thoughts, 2-5 words each, one per reply in the order below, in English. Two look alike → replace one\n"
         + ("7. my_note: one short English sentence — what exactly MY NOTE demands or forbids in the replies. Check every reply "
            "against it before you write it\n" if note else "")
         +
-        f"replies: exactly {len(roles)} replies {out_lang}, in this order:\n{role_txt}\n"
-        + ("If his message is not sexual (heat 0-1), keep EVERY reply clean: SELL offers a clean action for a tip "
-           "(a dance, a slow tease, my lovense) and PRIVATE invites him without naming body parts or sex acts.\n"
+        f"replies: exactly {len(roles)} replies {out_lang}, each written from its angle, in this order:\n{role_txt}\n"
+        + ("If his message is not sexual (heat 0-1), keep EVERY reply clean: SELL is a small clean treat, PRIVATE names no body parts "
+           "and no sex acts.\n"
            if not (toy or extra) else "")
         + (f"MY NOTE «{note}» is a BAN: none of the {len(roles)} replies may do, wish, ask for or mention that. Don't write ABOUT "
            "the note — answer his message as usual, only without what it forbids. " if ban else
@@ -4194,14 +4467,14 @@ def build_prompt(cfg, chat_text, hint, n, lang, history="", photo=None, recent=N
            if any(r.get("key") == "decline" for r in roles) else "") +
         "Every reply: fits THIS moment of the chat, 3-16 words, my texting style, "
         "obeys platform rules and my menu. plain ASCII in English part. "
-        + (f"EXTRA: every reply says it is in private; '{extra['price']} {'сверху' if ru_chat else 'extra'}' in every reply except the QUESTION"
-           + ("; keep {price} as is in the translation too" if extra["price"] == PRICE_SLOT else "; never write {price}") + ".\n" if extra else
+        + ((f"EXTRA: the sum {extra['price']} stands in every reply except the QUESTION, each time written the way its role says; it is always clear that this is only for "
+            "the two of us in private" + ("; keep {price} as is in the translation too" if extra["price"] == PRICE_SLOT else "; never write {price}") + ".\n") if extra else
            "{price} appears ONLY in the " + ("YES and the SELL replies" if ask_price else "SELL reply") + " (keep {price} as is in the translation too); the PRIVATE "
            "reply never has a price.\n") +
         "OUTPUT: only JSON, no markdown:\n"
         '{"his_last_message": "...", "his_message_ru": "...", "his_lang": "en", ' +
         ('"his_photo": "", "photo_ru": "", "photo_unsafe": false, ' if screenshot else "") +
-        '"intent": "...", "he_wants": "...", "allowed": true, "heat": 0, "about_him": "...", "approach": "...", ' + ('"my_note": "...", ' if note else "") +
+        '"intent": "...", "he_wants": "...", "allowed": true, "heat": 0, "about_him": "...", "approach": "...", "angles": [' + ", ".join(['"..."'] * len(roles)) + '], ' + ('"my_note": "...", ' if note else "") +
         '"replies": [' + ", ".join([f'"{shape}"'] * len(roles)) + ']}')
     return "\n\n".join(parts)
 
@@ -5024,6 +5297,8 @@ def get_variants(chat_text, img_b64, hint="", force=False, on_partial=None, phot
     ask_price = next((t for t in reversed([str(x) for x in (state.get("new_him") or [])]) if _PRICE_ASK_RE.search(t)), "") if mode == "reply" and not photo else ""
     if extra and toy and str(extra.get("wish") or "").strip() and not toy_ask([extra["wish"]], cfg):
         toy = None                     # желание для Extra задано руками, и это не контроль игрушки
+    if extra and not extra.get("say"):
+        extra = dict(extra, say=extra_say())   # какими словами каждая карточка назовёт приват и сумму
     wish = extra_wish(extra, his_new, cfg, toy) if extra else ""
     if toy:
         print(f"[игрушка] хочет контроль → {TOYS[toy['key']][0]}, {toy['minutes']} мин"
@@ -5037,8 +5312,13 @@ def get_variants(chat_text, img_b64, hint="", force=False, on_partial=None, phot
     bargain = next((t[:120] for t in reversed(his_new) if _BARGAIN_RE.search(t)), "") if mode == "reply" and not photo else ""
     if mine:
         print(f"[стороны] твои строки: {len(mine)} — модель на них не отвечает")
-    ctx = {"ask_price": ask_price, "note": note_txt, "stems": note_stems(note_txt) if note_kind(note_txt) == "ban" else [], "bargain": bargain, "tip": tip, "toy": toy, "extra": extra}
-    kw.update(toy=toy, extra=extra, wish=wish, prev=prev, tip=tip, bargain=bargain, who=who, offer=offer, mine=mine, ask_price=ask_price, foreign=foreign)
+    facts = talk_facts(who.get("flow"), state.get("new_him") if mode == "reply" else None, chat_text or "", who.get("kinds"))
+    plan = talk_plan(facts, cfg, mode, toy, extra, wish, ru_chat, offer, photo, ask_price)
+    if chat_text:
+        print("[ход] " + {"cold": "просто болтаем", "warm": "флирт", "hot": "горячо"}[facts["stage"]] + (" · он сам о привате" + (" (позже)" if facts["later"] else "") if facts["his_pvt"] else "")
+              + (f" · в приват звала {facts['invites']}x, {facts['invite']} сообщ. назад" if facts["invite"] < 99 else "") + (f" · предлагала платное {facts['sale']} сообщ. назад" if facts["sale"] < 99 else ""))
+    ctx = {"facts": facts, "wish": wish, "recent": list(recent or []), "ask_price": ask_price, "note": note_txt, "stems": note_stems(note_txt) if note_kind(note_txt) == "ban" else [], "bargain": bargain, "tip": tip, "toy": toy, "extra": extra}
+    kw.update(toy=toy, extra=extra, wish=wish, prev=prev, tip=tip, bargain=bargain, who=who, offer=offer, mine=mine, ask_price=ask_price, foreign=foreign, plan=plan, facts=facts)
     show, roles_now, seed = on_partial, roles_cfg(cfg, mode), len(chat_text or "")
 
     def polish(vs):                    # одинаково для кусочков ответа и для готового — текст на карточке не скачет
@@ -5082,11 +5362,17 @@ def get_variants(chat_text, img_b64, hint="", force=False, on_partial=None, phot
         ctx["heat"] = 9
     if cfg.get("reply_check", True) and chat_text:
         bad = reply_problems(variants, roles_now, ctx)
+        if not photo and not variants.meta.get("photo_unsafe") and note_kind(note_txt) not in ("order", "answer"):      # «спроси его …» — тут все ответы и должны быть об одном
+            bad.update(sameness(variants, roles_now, ctx, bad))
         if bad:
             print("[проверка] переписываю: " + "; ".join(f"{i + 1} — {w}" for i, w in bad.items()))
             try:
-                fixed = polish(repair_replies(variants, sale_roles(roles_now, toy, extra, wish, ru_chat, offer), bad, chat_text, cfg, ctx, ru_chat))
+                fixed = polish(repair_replies(variants, sale_roles(roles_now, toy, extra, wish, ru_chat, offer, plan), bad, chat_text, cfg, ctx, ru_chat))
                 still = reply_problems(fixed, roles_now, ctx)
+                again = sameness(fixed, roles_now, ctx, still)
+                # переписал так же или повторил соседний ответ — не лучше прежнего
+                copy = lambda i: any(j != i and _norm_line(str(x).split(" / ")[0]) == _norm_line(str(fixed[i]).split(" / ")[0]) for j, x in enumerate(fixed))  # noqa: E731
+                still.update({i: w for i, w in again.items() if i in bad and (w == bad[i] or copy(i) or same_thought(fixed[i], variants[i], (), 0.8))})
                 for i in bad:
                     if i not in still and len(str(fixed[i]).strip()) >= 3:
                         variants[i] = fixed[i]
@@ -5825,7 +6111,9 @@ def thread_view(th, text, note=""):
     his = [t for w, t, _ in th.get("lines", []) if w == "HIM"] or [t for w, t in parse_transcript(text) if w == "HIM"]
     about = th.get("about") or r.get("about") or ""
     kinds = man_kinds(his, th.get("nick", ""), " ".join((str(r.get("note", "")), note)), about, r.get("kind") or th.get("kind", ""))
-    return {"history": threads.earlier(th, text), "about": about, "kinds": kinds, "nick": th.get("nick", ""),
+    now, at = time.time(), th.get("at", {})
+    flow = [(w, t) for w, t, k in th.get("lines", []) if now - at.get(k, now) < 6 * 3600][-40:]
+    return {"flow": flow, "history": threads.earlier(th, text), "about": about, "kinds": kinds, "nick": th.get("nick", ""),
             "tips": max(int(th.get("tips", 0)), int(r.get("max_tip", 0) or 0))}
 
 
@@ -5907,6 +6195,8 @@ def log_variants(chat_text, variants, dt, hint="", mode="reply", photo=False, ca
         out.append(f"КТО ОН: {m['who']}")
     if m.get("approach"):
         out.append(f"ПОДХОД: {m['approach']}")
+    if isinstance(m.get("angles"), list) and m["angles"]:
+        out.append("МЫСЛИ: " + " · ".join(str(x)[:60] for x in m["angles"][:6]))
     if m.get("rewritten"):
         out.append("БОТ ПЕРЕПИСАЛ САМ: " + "; ".join(m["rewritten"]))
     if m.get("extra"):
@@ -10330,6 +10620,7 @@ if __name__ == "__main__":
     migrate_cfg()
     menu_migrate()
     prune_reply_logs()
+    load_worn()
     start_vpn()
     start_hotkeys()
     print(f"ReplyBot {APP_DISPLAY} запущен. Кликни по кружку или нажми {hotkey_name()} два раза.")
